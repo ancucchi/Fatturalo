@@ -1,0 +1,6 @@
+{
+  "name": "Fatturalo",
+  "description": "Convertitore e analizzatore client-side per file XML di Fattura Elettronica (FatturaPA) in HTML e PDF, compatibile HTTP e offline.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}
