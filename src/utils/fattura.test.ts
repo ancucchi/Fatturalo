@@ -5,9 +5,100 @@ import { parseFatturaPA } from './fatturaParser';
 import { generateInvoiceHtml, generateReportHtml } from './htmlGenerator';
 import { generateInvoicePdfBytes, generateReportPdfBytes } from './pdfGenerator';
 import { buildExportZip, extractXmlEntriesFromZip } from './archiveService';
+import { unwrapP7mOrTsd } from './p7mTsdExtractor';
 import { SAMPLE_FATTURA_XMLS } from './sampleInvoices';
 import { escapeHtml, sanitizeRelativePath, stripXmlExtension } from './sanitize';
 import type { ProcessedFileItem } from '../types/fattura';
+
+// Helper per costruire nodi ASN.1 DER / BER nei test di estrazione P7M/TSD
+function derLen(len: number): Uint8Array {
+  if (len < 0x80) return new Uint8Array([len]);
+  const bytes: number[] = [];
+  let n = len;
+  while (n > 0) {
+    bytes.unshift(n & 0xff);
+    n >>= 8;
+  }
+  return new Uint8Array([0x80 | bytes.length, ...bytes]);
+}
+
+function derTlv(tag: number, content: Uint8Array): Uint8Array {
+  const l = derLen(content.length);
+  const out = new Uint8Array(1 + l.length + content.length);
+  out[0] = tag;
+  out.set(l, 1);
+  out.set(content, 1 + l.length);
+  return out;
+}
+
+function berIndefiniteTlv(tag: number, parts: Uint8Array[]): Uint8Array {
+  const total = parts.reduce((acc, p) => acc + p.length, 0);
+  const out = new Uint8Array(2 + total + 2);
+  out[0] = tag;
+  out[1] = 0x80;
+  let off = 2;
+  for (const p of parts) {
+    out.set(p, off);
+    off += p.length;
+  }
+  out[off] = 0x00;
+  out[off + 1] = 0x00;
+  return out;
+}
+
+function concatBytes(...arrays: Uint8Array[]): Uint8Array {
+  const total = arrays.reduce((acc, a) => acc + a.length, 0);
+  const out = new Uint8Array(total);
+  let off = 0;
+  for (const a of arrays) {
+    out.set(a, off);
+    off += a.length;
+  }
+  return out;
+}
+
+// OID 1.2.840.113549.1.7.1 (id-data)
+const OID_DATA_BYTES = new Uint8Array([0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x07, 0x01]);
+// OID 1.2.840.113549.1.7.2 (signedData)
+const OID_SIGNED_DATA_BYTES = new Uint8Array([0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x07, 0x02]);
+// OID 1.2.840.113549.1.9.16.1.31 (id-ct-timestampedData)
+const OID_TSD_BYTES = new Uint8Array([
+  0x06, 0x0b, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x09, 0x10, 0x01, 0x1f,
+]);
+
+function buildSyntheticP7m(payload: Uint8Array, indefinite = false): Uint8Array {
+  const version = derTlv(0x02, new Uint8Array([0x01]));
+  const digestAlgs = derTlv(0x31, new Uint8Array(0));
+
+  let encapContent: Uint8Array;
+  if (indefinite) {
+    const mid = Math.floor(payload.length / 2);
+    const chunk1 = derTlv(0x04, payload.subarray(0, mid));
+    const chunk2 = derTlv(0x04, payload.subarray(mid));
+    const constructedOctet = berIndefiniteTlv(0x24, [chunk1, chunk2]);
+    const eContent = berIndefiniteTlv(0xa0, [constructedOctet]);
+    encapContent = berIndefiniteTlv(0x30, [OID_DATA_BYTES, eContent]);
+    const signedData = berIndefiniteTlv(0x30, [version, digestAlgs, encapContent]);
+    const contentWrapper = berIndefiniteTlv(0xa0, [signedData]);
+    return berIndefiniteTlv(0x30, [OID_SIGNED_DATA_BYTES, contentWrapper]);
+  }
+
+  const octet = derTlv(0x04, payload);
+  const eContent = derTlv(0xa0, octet);
+  encapContent = derTlv(0x30, concatBytes(OID_DATA_BYTES, eContent));
+  const signedData = derTlv(0x30, concatBytes(version, digestAlgs, encapContent));
+  const contentWrapper = derTlv(0xa0, signedData);
+  return derTlv(0x30, concatBytes(OID_SIGNED_DATA_BYTES, contentWrapper));
+}
+
+function buildSyntheticTsd(payload: Uint8Array): Uint8Array {
+  const version = derTlv(0x02, new Uint8Array([0x01]));
+  const content = derTlv(0x04, payload);
+  const evidence = derTlv(0x30, new Uint8Array(0));
+  const tsdSeq = derTlv(0x30, concatBytes(version, content, evidence));
+  const wrapper = derTlv(0xa0, tsdSeq);
+  return derTlv(0x30, concatBytes(OID_TSD_BYTES, wrapper));
+}
 
 test('parseFatturaPA estrae correttamente tutti i campi principali da XML FatturaPA valido', () => {
   const sample = SAMPLE_FATTURA_XMLS[0];
@@ -56,14 +147,39 @@ test('parseFatturaPA supporta BOM UTF-8 e respinge XML corrotti o non FatturaPA'
   });
 });
 
+test('unwrapP7mOrTsd estrae XML da P7M DER, P7M BER indefinito, Base64 e TSD annidati', () => {
+  const xmlBytes = new TextEncoder().encode(SAMPLE_FATTURA_XMLS[0].xmlContent);
+
+  // 1. P7M DER standard
+  const p7mDer = buildSyntheticP7m(xmlBytes, false);
+  const resDer = unwrapP7mOrTsd(p7mDer, 'fattura.xml.p7m');
+  assert.equal(resDer.detectedType, 'xml');
+  assert.equal(parseFatturaPA(resDer.bytes).bodies[0].numero, 'FT-2026/104');
+
+  // 2. P7M BER a lunghezza indefinita con OCTET STRING spezzato
+  const p7mBer = buildSyntheticP7m(xmlBytes, true);
+  const resBer = unwrapP7mOrTsd(p7mBer, 'fattura_ber.xml.p7m');
+  assert.equal(resBer.detectedType, 'xml');
+  assert.equal(parseFatturaPA(resBer.bytes).bodies[0].numero, 'FT-2026/104');
+
+  // 3. P7M codificato PEM/Base64
+  const b64 = Buffer.from(p7mDer).toString('base64');
+  const pemBytes = new TextEncoder().encode(`-----BEGIN PKCS7-----\n${b64}\n-----END PKCS7-----`);
+  const resPem = unwrapP7mOrTsd(pemBytes, 'fattura_pem.xml.p7m');
+  assert.equal(resPem.detectedType, 'xml');
+  assert.equal(parseFatturaPA(resPem.bytes).bodies[0].numero, 'FT-2026/104');
+
+  // 4. TSD contenente P7M contenente XML (.xml.p7m.tsd)
+  const tsdWrapped = buildSyntheticTsd(p7mDer);
+  const resTsd = unwrapP7mOrTsd(tsdWrapped, 'fattura.xml.p7m.tsd');
+  assert.equal(resTsd.detectedType, 'xml');
+  assert.equal(resTsd.steps.length, 2);
+  assert.equal(parseFatturaPA(resTsd.bytes).bodies[0].numero, 'FT-2026/104');
+});
+
 test('escapeHtml e generatori HTML neutralizzano tentativi XSS negli XML', () => {
   assert.equal(escapeHtml('<script>alert("xss")</script>'), '&lt;script&gt;alert(&quot;xss&quot;)&lt;&#x2F;script&gt;');
 
-  const maliciousXml = SAMPLE_FATTURA_XMLS[0].xmlContent.replace(
-    'Audit di sicurezza e configurazione server HTTP locale',
-    'Servizio &lt;script&gt;alert(1)&lt;/script&gt; <img src=x onerror=alert(2)>'
-  );
-  // Nota: un XML con <img ...> non chiuso causerebbe errore XML; testiamo payload XSS valido in CDATA
   const cdataXml = SAMPLE_FATTURA_XMLS[0].xmlContent.replace(
     'Audit di sicurezza e configurazione server HTTP locale',
     '<![CDATA[<script>alert("xss")</script><img src=x onerror=alert(1)>]]>'
@@ -92,17 +208,23 @@ test('generatori PDF producono documenti binari PDF validi', () => {
   assert.ok(reportPdf.byteLength > 1000);
 });
 
-test('archiveService estrae ZIP e genera le 3 modalità ZIP richieste con naming report corretto', async () => {
-  const inputZip = new JSZip();
-  inputZip.file('2026/IT01234567890_00001.xml', SAMPLE_FATTURA_XMLS[0].xmlContent);
-  inputZip.file('2026/note.txt', 'ignorato');
-  inputZip.file('__MACOSX/._IT01234567890_00001.xml', 'spazzatura');
-  const zipBytes = await inputZip.generateAsync({ type: 'uint8array' });
+test('archiveService estrae ZIP annidati + P7M/TSD e genera i 6 archivi ZIP con suffisso pdf/html', async () => {
+  const innerZip = new JSZip();
+  const p7mBytes = buildSyntheticP7m(new TextEncoder().encode(SAMPLE_FATTURA_XMLS[0].xmlContent));
+  innerZip.file('firma.xml.p7m', p7mBytes);
+  const innerZipBytes = await innerZip.generateAsync({ type: 'uint8array' });
+
+  const outerZip = new JSZip();
+  outerZip.file('2026/IT01234567890_00001.xml', SAMPLE_FATTURA_XMLS[0].xmlContent);
+  outerZip.file('2026/archivio_interno.zip', innerZipBytes);
+  outerZip.file('2026/note.txt', 'ignorato');
+  outerZip.file('__MACOSX/._IT01234567890_00001.xml', 'spazzatura');
+  const zipBytes = await outerZip.generateAsync({ type: 'uint8array' });
 
   const extracted = await extractXmlEntriesFromZip(zipBytes, 'fatture_novembre.zip');
-  assert.equal(extracted.xmlEntries.length, 1);
+  assert.equal(extracted.xmlEntries.length, 2);
   assert.equal(extracted.ignoredFiles.length, 1);
-  assert.equal(extracted.xmlEntries[0].relativePath, 'fatture_novembre/2026/IT01234567890_00001.xml');
+  assert.equal(extracted.nestedZipLogs.length, 1);
 
   const parsed = parseFatturaPA(extracted.xmlEntries[0].bytes);
   const items: ProcessedFileItem[] = [
@@ -119,23 +241,37 @@ test('archiveService estrae ZIP e genera le 3 modalità ZIP richieste con naming
 
   const fileKeys = (z: JSZip) => Object.keys(z.files).filter((k) => !z.files[k].dir).sort();
 
-  const onlyInvoices = await buildExportZip(items, 'html', 'invoices_only');
-  const zip1 = await JSZip.loadAsync(await onlyInvoices.blob.arrayBuffer());
+  const onlyInvoicesHtml = await buildExportZip(items, 'html', 'invoices_only');
+  assert.equal(onlyInvoicesHtml.zipFileName, 'Fatturalo_fatture_html.zip');
+  const zip1 = await JSZip.loadAsync(await onlyInvoicesHtml.blob.arrayBuffer());
   assert.deepEqual(fileKeys(zip1), ['fatture_novembre/2026/IT01234567890_00001.html']);
 
-  const onlyReports = await buildExportZip(items, 'pdf', 'reports_only');
-  const zip2 = await JSZip.loadAsync(await onlyReports.blob.arrayBuffer());
+  const onlyInvoicesPdf = await buildExportZip(items, 'pdf', 'invoices_only');
+  assert.equal(onlyInvoicesPdf.zipFileName, 'Fatturalo_fatture_pdf.zip');
+
+  const onlyReportsPdf = await buildExportZip(items, 'pdf', 'reports_only');
+  assert.equal(onlyReportsPdf.zipFileName, 'Fatturalo_report_pdf.zip');
+  const zip2 = await JSZip.loadAsync(await onlyReportsPdf.blob.arrayBuffer());
   assert.deepEqual(fileKeys(zip2), ['fatture_novembre/2026/IT01234567890_00001_report.pdf']);
 
-  const both = await buildExportZip(items, 'html', 'invoices_and_reports');
-  const zip3 = await JSZip.loadAsync(await both.blob.arrayBuffer());
+  const onlyReportsHtml = await buildExportZip(items, 'html', 'reports_only');
+  assert.equal(onlyReportsHtml.zipFileName, 'Fatturalo_report_html.zip');
+
+  const bothHtml = await buildExportZip(items, 'html', 'invoices_and_reports');
+  assert.equal(bothHtml.zipFileName, 'Fatturalo_fatture_e_report_html.zip');
+  const zip3 = await JSZip.loadAsync(await bothHtml.blob.arrayBuffer());
   assert.deepEqual(fileKeys(zip3), [
     'fatture_novembre/2026/IT01234567890_00001.html',
     'fatture_novembre/2026/IT01234567890_00001_report.html',
   ]);
+
+  const bothPdf = await buildExportZip(items, 'pdf', 'invoices_and_reports');
+  assert.equal(bothPdf.zipFileName, 'Fatturalo_fatture_e_report_pdf.zip');
 });
 
-test('sanitizeRelativePath e stripXmlExtension prevengono path traversal', () => {
+test('sanitizeRelativePath e stripXmlExtension gestiscono XML, P7M e TSD senza path traversal', () => {
   assert.equal(sanitizeRelativePath('../../etc/passwd'), 'etc/passwd');
   assert.equal(stripXmlExtension('cartella/fattura.XML'), 'cartella/fattura');
+  assert.equal(stripXmlExtension('cartella/fattura.xml.p7m'), 'cartella/fattura');
+  assert.equal(stripXmlExtension('cartella/fattura.xml.p7m.tsd'), 'cartella/fattura');
 });

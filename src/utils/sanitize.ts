@@ -47,7 +47,7 @@ export function sanitizeRelativePath(rawPath: string): string {
  */
 export function stripXmlExtension(relativePath: string): string {
   const clean = sanitizeRelativePath(relativePath);
-  return clean.replace(/\.xml$/i, '');
+  return clean.replace(/(?:\.xml)?(?:\.p7m|\.tsd)+$/i, '').replace(/\.xml$/i, '');
 }
 
 /**

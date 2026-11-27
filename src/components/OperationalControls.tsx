@@ -6,12 +6,19 @@ import {
   FolderOpen,
   FileText,
   Download,
+  CheckCircle2,
+  X,
 } from 'lucide-react';
 import type { OutputFormat, ZipExportMode } from '../types/fattura';
 
 interface OperationalControlsProps {
   format: OutputFormat;
   onFormatChange: (format: OutputFormat) => void;
+  askSaveLocation: boolean;
+  onAskSaveLocationChange: (ask: boolean) => void;
+  savePickerAvailable: boolean;
+  exportNotice: { fileName: string; destination: string } | null;
+  onDismissExportNotice: () => void;
   onXmlFilesSelected: (files: FileList | File[]) => void;
   onZipFilesSelected: (files: FileList | File[]) => void;
   onFolderFilesSelected: (files: FileList | File[]) => void;
@@ -24,12 +31,17 @@ interface OperationalControlsProps {
 }
 
 /**
- * Area operativa principale: caricamento XML/ZIP/Cartella, scelta formato HTML/PDF
+ * Area operativa principale: caricamento XML/P7M/TSD/ZIP/Cartella, scelta formato HTML/PDF
  * e pulsanti per il download nelle 3 modalità ZIP richieste.
  */
 export const OperationalControls: React.FC<OperationalControlsProps> = ({
   format,
   onFormatChange,
+  askSaveLocation,
+  onAskSaveLocationChange,
+  savePickerAvailable,
+  exportNotice,
+  onDismissExportNotice,
   onXmlFilesSelected,
   onZipFilesSelected,
   onFolderFilesSelected,
@@ -84,7 +96,7 @@ export const OperationalControls: React.FC<OperationalControlsProps> = ({
             1. Carica i file da convertire
           </h2>
           <p className="mt-1 text-sm text-neutral-700">
-            Seleziona singoli file XML, archivi ZIP oppure un’intera cartella locale con sottocartelle.
+            Seleziona file XML, P7M o TSD, archivi ZIP oppure un’intera cartella locale con sottocartelle.
           </p>
         </div>
         <button
@@ -102,7 +114,7 @@ export const OperationalControls: React.FC<OperationalControlsProps> = ({
       <input
         ref={xmlInputRef}
         type="file"
-        accept=".xml,text/xml,application/xml"
+        accept=".xml,.p7m,.tsd,text/xml,application/xml,application/pkcs7-mime"
         multiple
         tabIndex={-1}
         aria-hidden="true"
@@ -167,7 +179,7 @@ export const OperationalControls: React.FC<OperationalControlsProps> = ({
             className="flex min-h-[48px] items-center justify-center gap-2.5 border border-[#004d00] bg-[#004d00] px-4 py-3 text-sm font-bold text-white transition-colors hover:bg-[#003800] disabled:opacity-50 whitespace-nowrap cursor-pointer"
           >
             <FileCode2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-            Carica file .XML
+            Carica file .XML / .P7M / .TSD
           </button>
 
           <button
@@ -192,8 +204,9 @@ export const OperationalControls: React.FC<OperationalControlsProps> = ({
         </div>
 
         <p className="mt-3 text-center text-xs text-neutral-600">
-          Oppure trascina qui file <span className="font-mono">.xml</span> o archivi{' '}
-          <span className="font-mono">.zip</span>. Le sottocartelle vengono scansionate ricorsivamente in memoria.
+          Oppure trascina qui file <span className="font-mono">.xml</span>,{' '}
+          <span className="font-mono">.p7m</span>, <span className="font-mono">.tsd</span>, archivi{' '}
+          <span className="font-mono">.zip</span> o intere cartelle.
         </p>
       </div>
 
@@ -209,33 +222,57 @@ export const OperationalControls: React.FC<OperationalControlsProps> = ({
             </p>
           </div>
 
-          {/* Selettore formato HTML / PDF */}
-          <div className="flex items-center gap-2 shrink-0" role="group" aria-label="Formato di output">
-            <span className="text-sm font-bold text-black mr-1">Formato:</span>
-            <button
-              type="button"
-              aria-pressed={format === 'html'}
-              onClick={() => onFormatChange('html')}
-              className={`min-h-[40px] border px-4 py-2 text-sm font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                format === 'html'
-                  ? 'border-[#004d00] bg-[#004d00] text-white'
-                  : 'border-neutral-300 bg-white text-black hover:border-black'
+          {/* Selettore formato HTML / PDF + opzione "Chiedi dove salvare" */}
+          <div className="flex flex-wrap items-center gap-3 shrink-0">
+            <div className="flex items-center gap-2 shrink-0" role="group" aria-label="Formato di output">
+              <span className="text-sm font-bold text-black mr-1">Formato:</span>
+              <button
+                type="button"
+                aria-pressed={format === 'html'}
+                onClick={() => onFormatChange('html')}
+                className={`min-h-[40px] border px-4 py-2 text-sm font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  format === 'html'
+                    ? 'border-[#004d00] bg-[#004d00] text-white'
+                    : 'border-neutral-300 bg-white text-black hover:border-black'
+                }`}
+              >
+                HTML
+              </button>
+              <button
+                type="button"
+                aria-pressed={format === 'pdf'}
+                onClick={() => onFormatChange('pdf')}
+                className={`min-h-[40px] border px-4 py-2 text-sm font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  format === 'pdf'
+                    ? 'border-[#004d00] bg-[#004d00] text-white'
+                    : 'border-neutral-300 bg-white text-black hover:border-black'
+                }`}
+              >
+                PDF
+              </button>
+            </div>
+
+            <label
+              className={`inline-flex min-h-[40px] items-center gap-2 border px-3 py-2 text-xs font-medium whitespace-nowrap shrink-0 ${
+                savePickerAvailable
+                  ? 'border-neutral-300 bg-white text-black hover:border-black cursor-pointer'
+                  : 'border-neutral-200 bg-neutral-50 text-neutral-400 cursor-not-allowed'
               }`}
+              title={
+                savePickerAvailable
+                  ? 'Mostra la finestra "Salva con nome" per scegliere cartella e nome file'
+                  : 'La finestra "Salva con nome" richiede HTTPS/localhost fuori da iframe; verrà usata la cartella Download'
+              }
             >
-              HTML
-            </button>
-            <button
-              type="button"
-              aria-pressed={format === 'pdf'}
-              onClick={() => onFormatChange('pdf')}
-              className={`min-h-[40px] border px-4 py-2 text-sm font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                format === 'pdf'
-                  ? 'border-[#004d00] bg-[#004d00] text-white'
-                  : 'border-neutral-300 bg-white text-black hover:border-black'
-              }`}
-            >
-              PDF
-            </button>
+              <input
+                type="checkbox"
+                checked={askSaveLocation}
+                disabled={!savePickerAvailable || isBusy}
+                onChange={(e) => onAskSaveLocationChange(e.target.checked)}
+                className="h-4 w-4 accent-[#004d00] cursor-pointer disabled:cursor-not-allowed"
+              />
+              <span>Chiedi dove salvare</span>
+            </label>
           </div>
         </div>
 
@@ -256,7 +293,7 @@ export const OperationalControls: React.FC<OperationalControlsProps> = ({
                 ZIP solo Fatture convertite
               </div>
               <div className={`text-xs ${canExport ? 'text-neutral-600' : 'text-neutral-400'}`}>
-                Solo documenti in formato {format.toUpperCase()}
+                Fatturalo_fatture_{format}.zip
               </div>
             </div>
             <Download
@@ -280,7 +317,7 @@ export const OperationalControls: React.FC<OperationalControlsProps> = ({
                 ZIP solo Report tecnici
               </div>
               <div className={`text-xs ${canExport ? 'text-neutral-600' : 'text-neutral-400'}`}>
-                File [nome]_report.{format} di validazione
+                Fatturalo_report_{format}.zip
               </div>
             </div>
             <FileSpreadsheet
@@ -304,12 +341,40 @@ export const OperationalControls: React.FC<OperationalControlsProps> = ({
                 ZIP Fatture + Report completi
               </div>
               <div className={`text-xs ${canExport ? 'opacity-90' : 'text-neutral-400'}`}>
-                Fatture convertite e report in {format.toUpperCase()}
+                Fatturalo_fatture_e_report_{format}.zip
               </div>
             </div>
             <FileText className="h-4 w-4 shrink-0" aria-hidden="true" />
           </button>
         </div>
+
+        {/* Conferma visibile con nome file e cartella di destinazione */}
+        {exportNotice && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="mt-4 flex items-start justify-between gap-3 border border-[#004d00] bg-[#f4f8f4] px-4 py-3 text-sm text-black"
+          >
+            <div className="flex items-start gap-2.5 min-w-0">
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#004d00]" aria-hidden="true" />
+              <div className="min-w-0">
+                <span className="font-bold text-[#004d00]">Esportazione completata: </span>
+                <span className="font-mono font-bold break-all">{exportNotice.fileName}</span>
+                <span className="mt-0.5 block text-xs text-neutral-700">
+                  Destinazione: {exportNotice.destination}
+                </span>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={onDismissExportNotice}
+              aria-label="Chiudi conferma esportazione"
+              className="p-1 text-neutral-600 hover:text-black transition-colors shrink-0 cursor-pointer"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+        )}
       </div>
     </section>
   );

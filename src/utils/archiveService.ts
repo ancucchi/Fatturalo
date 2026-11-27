@@ -1,7 +1,6 @@
 /**
- * Gestione archivi ZIP (decompressione e creazione in memoria con JSZip),
- * lettura ricorsiva cartelle (File System Access API con fallback HTTP universale)
- * e download sicuro lato client.
+ * Gestione archivi ZIP (decompressione ricorsiva e creazione in memoria con JSZip),
+ * supporto XML / P7M / TSD / ZIP annidati, lettura ricorsiva cartelle e download client-side.
  */
 
 import JSZip from 'jszip';
@@ -19,6 +18,7 @@ export interface ExtractedXmlEntry {
 export interface ZipExtractResult {
   xmlEntries: ExtractedXmlEntry[];
   ignoredFiles: string[];
+  nestedZipLogs: string[];
 }
 
 export interface ExportZipResult {
@@ -29,17 +29,38 @@ export interface ExportZipResult {
   skippedCount: number;
 }
 
+const MAX_NESTED_ZIP_DEPTH = 5;
+
+export function isSupportedDocumentFile(fileName: string): boolean {
+  return /\.(xml|p7m|tsd)$/i.test(fileName);
+}
+
+export function isZipFileName(fileName: string): boolean {
+  return /\.zip$/i.test(fileName);
+}
+
 /**
- * Estrae in memoria tutti i file .xml contenuti in un archivio .zip,
- * preservando la struttura delle sottocartelle e ignorando metadati macOS.
+ * Estrae ricorsivamente in memoria tutti i file .xml, .p7m, .tsd e .zip annidati
+ * contenuti in un archivio .zip, preservando i percorsi delle sottocartelle.
  */
 export async function extractXmlEntriesFromZip(
   zipBytes: ArrayBuffer | Uint8Array,
-  zipFileName: string
+  zipFileName: string,
+  depth = 0,
+  parentPrefix = ''
 ): Promise<ZipExtractResult> {
+  if (depth > MAX_NESTED_ZIP_DEPTH) {
+    throw new Error(`Profondità massima archivi annidati (${MAX_NESTED_ZIP_DEPTH}) superata in ${zipFileName}.`);
+  }
+
   const zip = await JSZip.loadAsync(zipBytes);
   const xmlEntries: ExtractedXmlEntry[] = [];
   const ignoredFiles: string[] = [];
+  const nestedZipLogs: string[] = [];
+
+  const cleanZipBase =
+    sanitizeRelativePath(zipFileName).replace(/\.zip$/i, '').split('/').pop() || 'archivio';
+  const currentBase = parentPrefix ? `${parentPrefix}/${cleanZipBase}` : cleanZipBase;
 
   const filePaths = Object.keys(zip.files).sort();
 
@@ -50,20 +71,38 @@ export async function extractXmlEntriesFromZip(
     }
 
     const baseName = entryPath.split('/').pop() || entryPath;
-    // Ignora cartelle e file nascosti macOS
     if (entryPath.includes('__MACOSX/') || baseName.startsWith('._')) {
       continue;
     }
 
-    if (!/\.xml$/i.test(baseName)) {
+    if (isZipFileName(baseName)) {
+      const nestedBytes = await zipObj.async('uint8array');
+      const entryDir = entryPath.includes('/')
+        ? entryPath.slice(0, entryPath.lastIndexOf('/'))
+        : '';
+      const nextPrefix = entryDir ? `${currentBase}/${entryDir}` : currentBase;
+      try {
+        const nested = await extractXmlEntriesFromZip(nestedBytes, baseName, depth + 1, nextPrefix);
+        nestedZipLogs.push(
+          `Archivio annidato ${entryPath}: estratti ${nested.xmlEntries.length} file elaborabili`
+        );
+        xmlEntries.push(...nested.xmlEntries);
+        ignoredFiles.push(...nested.ignoredFiles);
+        nestedZipLogs.push(...nested.nestedZipLogs);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Archivio annidato illeggibile.';
+        nestedZipLogs.push(`Errore archivio annidato ${entryPath}: ${msg}`);
+      }
+      continue;
+    }
+
+    if (!isSupportedDocumentFile(baseName)) {
       ignoredFiles.push(entryPath);
       continue;
     }
 
     const bytes = await zipObj.async('uint8array');
-    const cleanZipBase =
-      sanitizeRelativePath(zipFileName).replace(/\.zip$/i, '').split('/').pop() || 'archivio';
-    const relativePath = sanitizeRelativePath(`${cleanZipBase}/${entryPath}`);
+    const relativePath = sanitizeRelativePath(`${currentBase}/${entryPath}`);
 
     xmlEntries.push({
       originalName: baseName,
@@ -72,7 +111,7 @@ export async function extractXmlEntriesFromZip(
     });
   }
 
-  return { xmlEntries, ignoredFiles };
+  return { xmlEntries, ignoredFiles, nestedZipLogs };
 }
 
 interface FsHandleLike {
@@ -84,19 +123,20 @@ interface FsHandleLike {
 
 /**
  * Scansiona ricorsivamente una cartella selezionata tramite File System Access API
- * (disponibile in contesti sicuri; su HTTP si attiva automaticamente il fallback webkitdirectory).
+ * raccogliendo file .xml, .p7m, .tsd e archivi .zip presenti nelle sottocartelle.
  */
 export async function readDirectoryHandleRecursively(
   dirHandle: unknown,
   prefix = ''
-): Promise<{ xmlEntries: ExtractedXmlEntry[]; ignoredCount: number }> {
+): Promise<{ xmlEntries: ExtractedXmlEntry[]; zipEntries: ExtractedXmlEntry[]; ignoredCount: number }> {
   const handle = dirHandle as FsHandleLike;
   const xmlEntries: ExtractedXmlEntry[] = [];
+  const zipEntries: ExtractedXmlEntry[] = [];
   let ignoredCount = 0;
 
   const currentPrefix = prefix ? `${prefix}/${handle.name}` : handle.name;
   if (!handle.values) {
-    return { xmlEntries, ignoredCount };
+    return { xmlEntries, zipEntries, ignoredCount };
   }
 
   for await (const entry of handle.values()) {
@@ -106,12 +146,22 @@ export async function readDirectoryHandleRecursively(
       }
       const nested = await readDirectoryHandleRecursively(entry, currentPrefix);
       xmlEntries.push(...nested.xmlEntries);
+      zipEntries.push(...nested.zipEntries);
       ignoredCount += nested.ignoredCount;
     } else if (entry.kind === 'file' && entry.getFile) {
       if (entry.name.startsWith('._')) {
         continue;
       }
-      if (!/\.xml$/i.test(entry.name)) {
+      if (isZipFileName(entry.name)) {
+        const file = await entry.getFile();
+        zipEntries.push({
+          originalName: entry.name,
+          relativePath: sanitizeRelativePath(`${currentPrefix}/${entry.name}`),
+          bytes: new Uint8Array(await file.arrayBuffer()),
+        });
+        continue;
+      }
+      if (!isSupportedDocumentFile(entry.name)) {
         ignoredCount += 1;
         continue;
       }
@@ -125,7 +175,7 @@ export async function readDirectoryHandleRecursively(
     }
   }
 
-  return { xmlEntries, ignoredCount };
+  return { xmlEntries, zipEntries, ignoredCount };
 }
 
 interface WebkitEntryLike {
@@ -155,9 +205,9 @@ async function readWebkitEntryRecursively(
     const file = await new Promise<File>((resolve, reject) => {
       entry.file!(resolve, reject);
     });
-    if (/\.zip$/i.test(file.name)) {
+    if (isZipFileName(file.name)) {
       zipFiles.push(file);
-    } else if (/\.xml$/i.test(file.name)) {
+    } else if (isSupportedDocumentFile(file.name)) {
       const rel = prefix ? `${prefix}/${file.name}` : file.name;
       xmlEntries.push({
         originalName: file.name,
@@ -173,7 +223,6 @@ async function readWebkitEntryRecursively(
   if (entry.isDirectory && entry.createReader) {
     const reader = entry.createReader();
     const nextPrefix = prefix ? `${prefix}/${entry.name}` : entry.name;
-    // readEntries restituisce al massimo ~100 elementi per chiamata in Chromium: iteriamo fino a array vuoto
     while (true) {
       const batch = await new Promise<WebkitEntryLike[]>((resolve, reject) => {
         reader.readEntries(resolve, reject);
@@ -192,7 +241,7 @@ async function readWebkitEntryRecursively(
 }
 
 /**
- * Estrae ricorsivamente file XML, cartelle e archivi ZIP da un evento drag-and-drop.
+ * Estrae ricorsivamente file XML/P7M/TSD, cartelle e archivi ZIP da un evento drag-and-drop.
  */
 export async function extractEntriesFromDataTransfer(
   dataTransfer: DataTransfer
@@ -221,15 +270,14 @@ export async function extractEntriesFromDataTransfer(
     return { xmlEntries, zipFiles, ignoredCount };
   }
 
-  // Fallback classico su dataTransfer.files
   const files = Array.from(dataTransfer.files || []);
-  const zipFiles = files.filter((f) => /\.zip$/i.test(f.name));
+  const zipFiles = files.filter((f) => isZipFileName(f.name));
   const xmlEntries: ExtractedXmlEntry[] = [];
   let ignoredCount = 0;
 
   for (const file of files) {
-    if (/\.zip$/i.test(file.name)) continue;
-    if (/\.xml$/i.test(file.name)) {
+    if (isZipFileName(file.name)) continue;
+    if (isSupportedDocumentFile(file.name)) {
       xmlEntries.push({
         originalName: file.name,
         relativePath: sanitizeRelativePath(file.name),
@@ -243,9 +291,6 @@ export async function extractEntriesFromDataTransfer(
   return { xmlEntries, zipFiles, ignoredCount };
 }
 
-/**
- * Assicura un percorso univoco all'interno dello ZIP di output evitando sovrascritture.
- */
 function ensureUniqueZipPath(usedPaths: Set<string>, desiredPath: string): string {
   if (!usedPaths.has(desiredPath)) {
     usedPaths.add(desiredPath);
@@ -266,10 +311,10 @@ function ensureUniqueZipPath(usedPaths: Set<string>, desiredPath: string): strin
 }
 
 /**
- * Genera l'archivio ZIP finale in una delle tre modalità richieste:
- * 1) Solo file convertiti
- * 2) Solo report tecnici ([nome_file_originale]_report.[html|pdf])
- * 3) File convertiti + report tecnici
+ * Genera l'archivio ZIP finale nelle tre modalità richieste con estensione formato:
+ * - Fatturalo_fatture_[pdf|html].zip
+ * - Fatturalo_report_[pdf|html].zip
+ * - Fatturalo_fatture_e_report_[pdf|html].zip
  */
 export async function buildExportZip(
   items: ProcessedFileItem[],
@@ -327,17 +372,16 @@ export async function buildExportZip(
     compressionOptions: { level: 6 },
   });
 
-  const dateTag = new Date().toISOString().slice(0, 10);
-  const modePrefix =
+  const zipFileName =
     mode === 'invoices_only'
-      ? 'fatture_convertite'
+      ? `Fatturalo_fatture_${format}.zip`
       : mode === 'reports_only'
-        ? 'report_fatture'
-        : 'fatture_e_report';
+        ? `Fatturalo_report_${format}.zip`
+        : `Fatturalo_fatture_e_report_${format}.zip`;
 
   return {
     blob,
-    zipFileName: `${modePrefix}_${format}_${dateTag}.zip`,
+    zipFileName,
     invoiceCount,
     reportCount,
     skippedCount,
@@ -357,6 +401,124 @@ export function triggerBrowserDownload(blob: Blob, fileName: string): void {
   link.click();
   document.body.removeChild(link);
   setTimeout(() => URL.revokeObjectURL(url), 1500);
+}
+
+export function isTauriRuntime(): boolean {
+  if (typeof window === 'undefined') return false;
+  return '__TAURI_INTERNALS__' in window || '__TAURI__' in window;
+}
+
+/**
+ * Verifica se il selettore cartella nativo (File System Access API) è utilizzabile nel contesto corrente.
+ */
+export function canUseNativeDirectoryPicker(): boolean {
+  let isEmbedded = false;
+  try {
+    isEmbedded = window.self !== window.top;
+  } catch {
+    isEmbedded = true;
+  }
+  const win = window as unknown as { showDirectoryPicker?: unknown };
+  return !isEmbedded && window.isSecureContext && typeof win.showDirectoryPicker === 'function';
+}
+
+/**
+ * Verifica se la finestra nativa "Salva con nome" (showSaveFilePicker) è utilizzabile.
+ */
+export function canUseSaveFilePicker(): boolean {
+  let isEmbedded = false;
+  try {
+    isEmbedded = window.self !== window.top;
+  } catch {
+    isEmbedded = true;
+  }
+  const win = window as unknown as { showSaveFilePicker?: unknown };
+  return !isEmbedded && window.isSecureContext && typeof win.showSaveFilePicker === 'function';
+}
+
+interface WritableDirectoryHandleLike {
+  name: string;
+  getFileHandle: (
+    name: string,
+    options?: { create?: boolean }
+  ) => Promise<{
+    createWritable: () => Promise<{
+      write: (data: Blob) => Promise<void>;
+      close: () => Promise<void>;
+    }>;
+  }>;
+}
+
+/**
+ * Chiede all'utente una cartella locale tramite File System Access API e salva il Blob al suo interno.
+ */
+export async function saveBlobWithDirectoryPicker(
+  fileName: string,
+  blob: Blob,
+  startInHandle?: unknown
+): Promise<{ folderName: string; handle: unknown }> {
+  const win = window as unknown as {
+    showDirectoryPicker?: (opts?: { mode?: string; startIn?: unknown }) => Promise<WritableDirectoryHandleLike>;
+  };
+  if (!win.showDirectoryPicker) {
+    throw new Error('File System Access API non supportata su questo browser o protocollo.');
+  }
+
+  const options: { mode: string; startIn?: unknown } = { mode: 'readwrite' };
+  if (startInHandle) {
+    options.startIn = startInHandle;
+  } else {
+    options.startIn = 'downloads';
+  }
+
+  const dirHandle = await win.showDirectoryPicker(options);
+  const fileHandle = await dirHandle.getFileHandle(fileName, { create: true });
+  const writable = await fileHandle.createWritable();
+  await writable.write(blob);
+  await writable.close();
+
+  return { folderName: dirHandle.name, handle: dirHandle };
+}
+
+/**
+ * Apre la finestra nativa "Salva con nome" per permettere all'utente di scegliere cartella e nome file.
+ */
+export async function saveBlobWithFilePicker(
+  suggestedName: string,
+  blob: Blob
+): Promise<{ savedFileName: string }> {
+  const win = window as unknown as {
+    showSaveFilePicker?: (opts?: {
+      suggestedName?: string;
+      types?: Array<{ description: string; accept: Record<string, string[]> }>;
+    }) => Promise<{
+      name: string;
+      createWritable: () => Promise<{
+        write: (data: Blob) => Promise<void>;
+        close: () => Promise<void>;
+      }>;
+    }>;
+  };
+  if (!win.showSaveFilePicker) {
+    throw new Error('Finestra "Salva con nome" non supportata su questo browser o protocollo.');
+  }
+
+  const ext = suggestedName.split('.').pop()?.toLowerCase() || '';
+  const types =
+    ext === 'zip'
+      ? [{ description: 'Archivio ZIP', accept: { 'application/zip': ['.zip'] } }]
+      : ext === 'pdf'
+        ? [{ description: 'Documento PDF', accept: { 'application/pdf': ['.pdf'] } }]
+        : ext === 'html'
+          ? [{ description: 'Documento HTML', accept: { 'text/html': ['.html'] } }]
+          : undefined;
+
+  const fileHandle = await win.showSaveFilePicker({ suggestedName, types });
+  const writable = await fileHandle.createWritable();
+  await writable.write(blob);
+  await writable.close();
+
+  return { savedFileName: fileHandle.name || suggestedName };
 }
 
 /**

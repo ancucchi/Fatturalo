@@ -2,16 +2,18 @@
  * @license
  * SPDX-License-Identifier: Apache-2.0
  *
- * Fatturalo — Applicazione web 100% client-side per l'analisi e la conversione
- * di Fatture Elettroniche italiane (FatturaPA XML) in HTML e PDF.
+ * Fatturalo versione 1.6 — Applicazione web 100% client-side per l'analisi e la conversione
+ * di Fatture Elettroniche italiane (FatturaPA XML, P7M, TSD, ZIP) in HTML e PDF.
  */
 
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import descrizioneFallback from '../descrizione.txt?raw';
 import { InvoiceQueueTable, type PreviewMode } from './components/InvoiceQueueTable';
 import { LogPanel } from './components/LogPanel';
 import { OperationalControls } from './components/OperationalControls';
 import { PreviewModal } from './components/PreviewModal';
 import type {
+  LogDownloadAction,
   LogEntry,
   LogLevel,
   OutputFormat,
@@ -20,17 +22,26 @@ import type {
 } from './types/fattura';
 import {
   buildExportZip,
+  canUseNativeDirectoryPicker,
+  canUseSaveFilePicker,
   extractEntriesFromDataTransfer,
   extractXmlEntriesFromZip,
+  isSupportedDocumentFile,
+  isTauriRuntime,
+  isZipFileName,
   readDirectoryHandleRecursively,
+  saveBlobWithDirectoryPicker,
+  saveBlobWithFilePicker,
   triggerBrowserDownload,
   type ExtractedXmlEntry,
 } from './utils/archiveService';
 import { parseFatturaPA } from './utils/fatturaParser';
 import { generateInvoiceHtml, generateReportHtml } from './utils/htmlGenerator';
+import { unwrapP7mOrTsd } from './utils/p7mTsdExtractor';
 import { generateInvoicePdfBytes, generateReportPdfBytes } from './utils/pdfGenerator';
 import { SAMPLE_FATTURA_XMLS } from './utils/sampleInvoices';
 import { formatLogTimestamp, getBaseFileName, sanitizeRelativePath } from './utils/sanitize';
+import { APP_BUILD_DATE, APP_VERSION, GITHUB_REPO_URL } from './version';
 
 function createId(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -43,6 +54,15 @@ export default function App() {
   const [format, setFormat] = useState<OutputFormat>('pdf');
   const [items, setItems] = useState<ProcessedFileItem[]>([]);
   const [isBusy, setIsBusy] = useState(false);
+  const [descrizione, setDescrizione] = useState<string>(() => descrizioneFallback.trim());
+  const savePickerAvailable = canUseSaveFilePicker();
+  const [askSaveLocation, setAskSaveLocation] = useState<boolean>(
+    () => isTauriRuntime() && canUseSaveFilePicker()
+  );
+  const [exportNotice, setExportNotice] = useState<{
+    fileName: string;
+    destination: string;
+  } | null>(null);
 
   const [previewState, setPreviewState] = useState<{
     item: ProcessedFileItem | null;
@@ -54,30 +74,61 @@ export default function App() {
       id: 'init-log',
       timestamp: formatLogTimestamp(),
       level: 'info',
-      message: 'Fatturalo pronto in modalità locale client-side',
+      message: `Fatturalo versione ${APP_VERSION} pronto in modalità locale client-side`,
       detail: 'Nessun dato viene inviato a server esterni.',
     },
   ]);
 
-  const appendLog = useCallback((level: LogLevel, message: string, detail?: string) => {
-    setLogs((prev) => [
-      {
-        id: createId(),
-        timestamp: formatLogTimestamp(),
-        level,
-        message,
-        detail,
-      },
-      ...prev,
-    ]);
+  // Caricamento dinamico della descrizione dal file /descrizione.txt nella root principale
+  useEffect(() => {
+    let active = true;
+    fetch('./descrizione.txt', { cache: 'no-cache' })
+      .then((res) => (res.ok ? res.text() : null))
+      .then((text) => {
+        if (active && text && text.trim().length > 0) {
+          setDescrizione(text.trim());
+        }
+      })
+      .catch(() => {
+        // Mantiene il contenuto incluso localmente in caso di esecuzione offline file://
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
+  const appendLog = useCallback(
+    (
+      level: LogLevel,
+      message: string,
+      detail?: string,
+      downloadAction?: LogDownloadAction
+    ) => {
+      setLogs((prev) => [
+        {
+          id: createId(),
+          timestamp: formatLogTimestamp(),
+          level,
+          message,
+          detail,
+          downloadAction,
+        },
+        ...prev,
+      ]);
+    },
+    []
+  );
+
   /**
-   * Elabora un batch di file XML estratti (da selezione diretta, ZIP o cartella)
-   * senza interrompere il flusso in caso di file corrotti o non conformi.
+   * Elabora ricorsivamente file XML, P7M, TSD e archivi ZIP (anche annidati)
+   * registrando ogni fase nel pannello log e proseguendo in caso di file corrotti.
    */
-  const processXmlBatch = useCallback(
-    (entries: ExtractedXmlEntry[], sourceType: ProcessedFileItem['sourceType']) => {
+  const processEntriesRecursively = useCallback(
+    async (
+      entries: ExtractedXmlEntry[],
+      originLabel: ProcessedFileItem['sourceType'],
+      depth = 0
+    ): Promise<{ ok: number; warn: number; err: number }> => {
       const processed: ProcessedFileItem[] = [];
       let okCount = 0;
       let warnCount = 0;
@@ -85,11 +136,106 @@ export default function App() {
 
       for (const entry of entries) {
         const nowStamp = formatLogTimestamp();
-        try {
-          if (!/\.xml$/i.test(entry.originalName)) {
-            throw new Error('Estensione non supportata: richiesto file .xml');
+
+        // Se è un archivio ZIP annidato (es. trovato in cartella o in altro ZIP/P7M)
+        if (isZipFileName(entry.originalName)) {
+          appendLog('info', `Decompressione archivio ZIP in memoria: ${entry.relativePath}...`);
+          try {
+            const { xmlEntries, ignoredFiles, nestedZipLogs } = await extractXmlEntriesFromZip(
+              entry.bytes,
+              entry.originalName,
+              depth
+            );
+            for (const nestedMsg of nestedZipLogs) {
+              appendLog(nestedMsg.startsWith('Errore') ? 'error' : 'info', nestedMsg);
+            }
+            if (ignoredFiles.length > 0) {
+              appendLog(
+                'info',
+                `File non supportati ignorati in ${entry.originalName}`,
+                `${ignoredFiles.length} file saltati`
+              );
+            }
+            if (xmlEntries.length === 0) {
+              appendLog(
+                'warning',
+                `Nessun file XML/P7M/TSD trovato in ${entry.originalName}`
+              );
+            } else {
+              appendLog(
+                'success',
+                `Estratti ${xmlEntries.length} file elaborabili da ${entry.originalName}`
+              );
+              const subStats = await processEntriesRecursively(xmlEntries, 'zip', depth + 1);
+              okCount += subStats.ok;
+              warnCount += subStats.warn;
+              errCount += subStats.err;
+            }
+          } catch (err) {
+            errCount += 1;
+            const msg =
+              err instanceof Error
+                ? err.message
+                : 'Archivio ZIP corrotto o formato non supportato.';
+            appendLog('error', `Decompressione fallita per ${entry.originalName}`, msg);
           }
-          const parsed = parseFatturaPA(entry.bytes);
+          continue;
+        }
+
+        // Elaborazione singolo documento (.xml, .p7m, .tsd)
+        try {
+          if (!isSupportedDocumentFile(entry.originalName)) {
+            throw new Error('Estensione non supportata: richiesti file .xml, .p7m o .tsd.');
+          }
+
+          let xmlBytes = entry.bytes;
+          let resolvedSourceType: ProcessedFileItem['sourceType'] = originLabel;
+          const lowerName = entry.originalName.toLowerCase();
+
+          if (lowerName.endsWith('.p7m') || lowerName.endsWith('.tsd')) {
+            const kind = lowerName.endsWith('.tsd') ? 'TSD' : 'P7M';
+            resolvedSourceType = lowerName.endsWith('.tsd') ? 'tsd' : 'p7m';
+            appendLog('info', `Estrazione contenuto ${kind}: ${entry.originalName}...`);
+
+            const extracted = unwrapP7mOrTsd(entry.bytes, entry.originalName);
+            for (const step of extracted.steps) {
+              appendLog('info', `${entry.originalName}`, step);
+            }
+
+            if (extracted.detectedType === 'zip') {
+              appendLog(
+                'info',
+                `Il file ${entry.originalName} contiene un archivio ZIP: avvio decompressione...`
+              );
+              const subZipRes = await processEntriesRecursively(
+                [
+                  {
+                    originalName: extracted.suggestedName.endsWith('.zip')
+                      ? extracted.suggestedName
+                      : `${extracted.suggestedName}.zip`,
+                    relativePath: entry.relativePath,
+                    bytes: extracted.bytes,
+                  },
+                ],
+                resolvedSourceType,
+                depth + 1
+              );
+              okCount += subZipRes.ok;
+              warnCount += subZipRes.warn;
+              errCount += subZipRes.err;
+              continue;
+            }
+
+            if (extracted.detectedType !== 'xml') {
+              throw new Error(
+                `Il contenuto estratto da ${entry.originalName} non è un file XML valido.`
+              );
+            }
+
+            xmlBytes = extracted.bytes;
+          }
+
+          const parsed = parseFatturaPA(xmlBytes);
           const status = parsed.warnings.length > 0 ? 'warning' : 'success';
           if (status === 'warning') {
             warnCount += 1;
@@ -103,7 +249,7 @@ export default function App() {
             const firstBody = parsed.bodies[0];
             appendLog(
               'success',
-              `Fattura convertibile: ${entry.originalName}`,
+              `Fattura convertibile (${format.toUpperCase()}): ${entry.originalName}`,
               firstBody
                 ? `${firstBody.tipoDocumento} n. ${firstBody.numero || '—'} (${parsed.cedente.denominazione})`
                 : undefined
@@ -114,7 +260,7 @@ export default function App() {
             id: createId(),
             originalName: entry.originalName,
             relativePath: entry.relativePath,
-            sourceType,
+            sourceType: resolvedSourceType,
             status,
             parsed,
             processedAt: nowStamp,
@@ -122,14 +268,16 @@ export default function App() {
         } catch (err) {
           errCount += 1;
           const errorMessage =
-            err instanceof Error ? err.message : 'Errore sconosciuto durante il parsing XML.';
+            err instanceof Error
+              ? err.message
+              : 'Errore sconosciuto durante estrazione o parsing XML.';
           appendLog('error', `Errore file ${entry.originalName}`, errorMessage);
 
           processed.push({
             id: createId(),
             originalName: entry.originalName,
             relativePath: entry.relativePath,
-            sourceType,
+            sourceType: originLabel,
             status: 'error',
             errorMessage,
             processedAt: nowStamp,
@@ -139,17 +287,14 @@ export default function App() {
 
       if (processed.length > 0) {
         setItems((prev) => [...processed, ...prev]);
-        appendLog(
-          errCount > 0 ? 'warning' : 'info',
-          `Riepilogo batch (${sourceType.toUpperCase()})`,
-          `${okCount} validi, ${warnCount} con avvisi, ${errCount} con errori.`
-        );
       }
+
+      return { ok: okCount, warn: warnCount, err: errCount };
     },
-    [appendLog]
+    [appendLog, format]
   );
 
-  // 1. Caricamento file .XML singoli o multipli
+  // 1. Caricamento file .XML / .P7M / .TSD singoli o multipli
   const handleXmlFilesSelected = useCallback(
     async (fileList: FileList | File[]) => {
       const files = Array.from(fileList);
@@ -168,7 +313,12 @@ export default function App() {
             bytes: new Uint8Array(buffer),
           });
         }
-        processXmlBatch(entries, 'xml');
+        const stats = await processEntriesRecursively(entries, 'xml');
+        appendLog(
+          stats.err > 0 ? 'warning' : 'info',
+          'Riepilogo caricamento file',
+          `${stats.ok} validi, ${stats.warn} con avvisi, ${stats.err} con errori.`
+        );
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'Errore lettura file dal browser.';
         appendLog('error', 'Errore durante la lettura dei file selezionati', msg);
@@ -176,58 +326,39 @@ export default function App() {
         setIsBusy(false);
       }
     },
-    [appendLog, processXmlBatch]
+    [appendLog, processEntriesRecursively]
   );
 
-  // 2. Caricamento e decompressione archivi .ZIP in memoria
+  // 2. Caricamento e decompressione archivi .ZIP in memoria (inclusi P7M/TSD/ZIP interni)
   const handleZipFilesSelected = useCallback(
     async (fileList: FileList | File[]) => {
       const files = Array.from(fileList);
       if (files.length === 0) return;
 
       setIsBusy(true);
-      for (const zipFile of files) {
-        appendLog('info', `Decompressione archivio ZIP in memoria: ${zipFile.name}...`);
-        try {
-          const buffer = await zipFile.arrayBuffer();
-          const { xmlEntries, ignoredFiles } = await extractXmlEntriesFromZip(
-            buffer,
-            zipFile.name
-          );
-          if (ignoredFiles.length > 0) {
-            appendLog(
-              'info',
-              `File non XML ignorati in ${zipFile.name}`,
-              `${ignoredFiles.length} file saltati`
-            );
-          }
-          if (xmlEntries.length === 0) {
-            appendLog(
-              'warning',
-              `Nessun file .xml trovato in ${zipFile.name}`,
-              'Verifica che l’archivio contenga file XML FatturaPA.'
-            );
-          } else {
-            appendLog(
-              'success',
-              `Estratti ${xmlEntries.length} file XML da ${zipFile.name}`
-            );
-            processXmlBatch(xmlEntries, 'zip');
-          }
-        } catch (err) {
-          const msg =
-            err instanceof Error
-              ? err.message
-              : 'Archivio ZIP corrotto o formato non supportato.';
-          appendLog('error', `Decompressione fallita per ${zipFile.name}`, msg);
+      try {
+        const entries: ExtractedXmlEntry[] = [];
+        for (const zipFile of files) {
+          entries.push({
+            originalName: zipFile.name,
+            relativePath: sanitizeRelativePath(zipFile.name),
+            bytes: new Uint8Array(await zipFile.arrayBuffer()),
+          });
         }
+        const stats = await processEntriesRecursively(entries, 'zip');
+        appendLog(
+          stats.err > 0 ? 'warning' : 'info',
+          'Riepilogo archivi ZIP',
+          `${stats.ok} validi, ${stats.warn} con avvisi, ${stats.err} con errori.`
+        );
+      } finally {
+        setIsBusy(false);
       }
-      setIsBusy(false);
     },
-    [appendLog, processXmlBatch]
+    [appendLog, processEntriesRecursively]
   );
 
-  // 3a. Caricamento cartella tramite fallback universale webkitdirectory (compatibile HTTP)
+  // 3a. Caricamento cartella tramite fallback universale webkitdirectory (compatibile HTTP e iframe)
   const handleFolderFilesSelected = useCallback(
     async (fileList: FileList | File[]) => {
       const allFiles = Array.from(fileList);
@@ -236,7 +367,7 @@ export default function App() {
       setIsBusy(true);
       appendLog(
         'info',
-        `Scansione cartella locale completata: trovati ${allFiles.length} file totali`
+        `Scansione cartella locale completata: rilevati ${allFiles.length} file totali`
       );
 
       try {
@@ -245,7 +376,7 @@ export default function App() {
 
         for (const file of allFiles) {
           if (file.name.startsWith('._')) continue;
-          if (!/\.xml$/i.test(file.name)) {
+          if (!isSupportedDocumentFile(file.name) && !isZipFileName(file.name)) {
             ignoredCount += 1;
             continue;
           }
@@ -260,12 +391,20 @@ export default function App() {
         }
 
         if (ignoredCount > 0) {
-          appendLog('info', `File non XML nella cartella ignorati: ${ignoredCount}`);
+          appendLog('info', `File non supportati nella cartella ignorati: ${ignoredCount}`);
         }
         if (entries.length === 0) {
-          appendLog('warning', 'Nessun file .xml individuato nella cartella selezionata.');
+          appendLog(
+            'warning',
+            'Nessun file .xml, .p7m, .tsd o .zip individuato nella cartella selezionata.'
+          );
         } else {
-          processXmlBatch(entries, 'folder');
+          const stats = await processEntriesRecursively(entries, 'folder');
+          appendLog(
+            stats.err > 0 ? 'warning' : 'info',
+            'Riepilogo scansione cartella',
+            `${stats.ok} validi, ${stats.warn} con avvisi, ${stats.err} con errori.`
+          );
         }
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'Errore lettura cartella.';
@@ -274,7 +413,7 @@ export default function App() {
         setIsBusy(false);
       }
     },
-    [appendLog, processXmlBatch]
+    [appendLog, processEntriesRecursively]
   );
 
   // 3b. Selezione cartella tramite File System Access API con fallback automatico su SecurityError
@@ -292,14 +431,24 @@ export default function App() {
         setIsBusy(true);
         const dirHandle = await win.showDirectoryPicker();
         appendLog('info', 'Scansione ricorsiva cartella tramite File System Access API...');
-        const { xmlEntries, ignoredCount } = await readDirectoryHandleRecursively(dirHandle);
+        const { xmlEntries, zipEntries, ignoredCount } =
+          await readDirectoryHandleRecursively(dirHandle);
         if (ignoredCount > 0) {
-          appendLog('info', `File non XML nella cartella ignorati: ${ignoredCount}`);
+          appendLog('info', `File non supportati nella cartella ignorati: ${ignoredCount}`);
         }
-        if (xmlEntries.length === 0) {
-          appendLog('warning', 'Nessun file .xml trovato nella cartella selezionata.');
+        const combined = [...xmlEntries, ...zipEntries];
+        if (combined.length === 0) {
+          appendLog(
+            'warning',
+            'Nessun file .xml, .p7m, .tsd o .zip trovato nella cartella selezionata.'
+          );
         } else {
-          processXmlBatch(xmlEntries, 'folder');
+          const stats = await processEntriesRecursively(combined, 'folder');
+          appendLog(
+            stats.err > 0 ? 'warning' : 'info',
+            'Riepilogo scansione cartella',
+            `${stats.ok} validi, ${stats.warn} con avvisi, ${stats.err} con errori.`
+          );
         }
       } catch (err) {
         if (err instanceof Error && err.name === 'AbortError') {
@@ -322,10 +471,10 @@ export default function App() {
         setIsBusy(false);
       }
     },
-    [appendLog, processXmlBatch]
+    [appendLog, processEntriesRecursively]
   );
 
-  // 3c. Drag & drop di file XML, archivi ZIP o intere cartelle
+  // 3c. Drag & drop di file XML, P7M, TSD, archivi ZIP o intere cartelle
   const handleDataTransferDrop = useCallback(
     async (dataTransfer: DataTransfer) => {
       setIsBusy(true);
@@ -336,16 +485,28 @@ export default function App() {
         if (ignoredCount > 0) {
           appendLog('info', `File non supportati ignorati nel trascinamento: ${ignoredCount}`);
         }
-        if (xmlEntries.length > 0) {
-          processXmlBatch(xmlEntries, 'folder');
+
+        const zipEntries: ExtractedXmlEntry[] = [];
+        for (const zf of zipFiles) {
+          zipEntries.push({
+            originalName: zf.name,
+            relativePath: sanitizeRelativePath(zf.name),
+            bytes: new Uint8Array(await zf.arrayBuffer()),
+          });
         }
-        if (zipFiles.length > 0) {
-          await handleZipFilesSelected(zipFiles);
-        }
-        if (xmlEntries.length === 0 && zipFiles.length === 0) {
+
+        const allEntries = [...xmlEntries, ...zipEntries];
+        if (allEntries.length === 0) {
           appendLog(
             'warning',
-            'Nessun file .xml o .zip rilevato negli elementi trascinati.'
+            'Nessun file .xml, .p7m, .tsd o .zip rilevato negli elementi trascinati.'
+          );
+        } else {
+          const stats = await processEntriesRecursively(allEntries, 'folder');
+          appendLog(
+            stats.err > 0 ? 'warning' : 'info',
+            'Riepilogo trascinamento',
+            `${stats.ok} validi, ${stats.warn} con avvisi, ${stats.err} con errori.`
           );
         }
       } catch (err) {
@@ -355,21 +516,121 @@ export default function App() {
         setIsBusy(false);
       }
     },
-    [appendLog, handleZipFilesSelected, processXmlBatch]
+    [appendLog, processEntriesRecursively]
   );
 
   // Caricamento fattura di esempio integrata
-  const handleLoadSample = useCallback(() => {
+  const handleLoadSample = useCallback(async () => {
     appendLog('info', 'Caricamento fattura FatturaPA di esempio...');
     const entries: ExtractedXmlEntry[] = SAMPLE_FATTURA_XMLS.map((s) => ({
       originalName: s.fileName,
       relativePath: s.fileName,
       bytes: new TextEncoder().encode(s.xmlContent),
     }));
-    processXmlBatch(entries, 'sample');
-  }, [appendLog, processXmlBatch]);
+    await processEntriesRecursively(entries, 'sample');
+  }, [appendLog, processEntriesRecursively]);
 
-  // Esportazione ZIP nelle 3 modalità richieste
+  // Azione del tasto cartellina nei log (Opzione B)
+  const handleOpenDownloadFolder = useCallback(
+    async (action: LogDownloadAction) => {
+      if (!canUseNativeDirectoryPicker()) {
+        appendLog(
+          'warning',
+          `Impossibile aprire la cartella locale per ${action.fileName}`,
+          'Il browser blocca l’accesso diretto alle cartelle locali su HTTP standard o all’interno di un iframe. Trovi il file nella Cartella Download predefinita del browser.'
+        );
+        return;
+      }
+
+      try {
+        const { folderName, handle } = await saveBlobWithDirectoryPicker(
+          action.fileName,
+          action.blob,
+          action.directoryHandle
+        );
+        appendLog(
+          'success',
+          `File salvato nella cartella scelta: ${action.fileName}`,
+          `Cartella: ${folderName}`,
+          {
+            fileName: action.fileName,
+            destinationLabel: folderName,
+            blob: action.blob,
+            directoryHandle: handle,
+          }
+        );
+      } catch (err) {
+        if (err instanceof Error && err.name === 'AbortError') {
+          appendLog('info', 'Selezione cartella di destinazione annullata.');
+        } else {
+          const msg = err instanceof Error ? err.message : 'Accesso cartella negato dal browser.';
+          appendLog('warning', `Accesso cartella non consentito per ${action.fileName}`, msg);
+        }
+      }
+    },
+    [appendLog]
+  );
+
+  // Helper unificato per download diretto o tramite finestra "Salva con nome" (Tauri / desktop)
+  const performDownload = useCallback(
+    async (
+      blob: Blob,
+      defaultFileName: string,
+      successMessage: string,
+      successDetail?: string
+    ): Promise<void> => {
+      const defaultDestination = isTauriRuntime()
+        ? 'Cartella Download predefinita di Windows'
+        : 'Cartella Download del browser';
+
+      if (askSaveLocation && canUseSaveFilePicker()) {
+        try {
+          const { savedFileName } = await saveBlobWithFilePicker(defaultFileName, blob);
+          const chosenDestination = 'Cartella scelta dall’utente (Salva con nome)';
+          setExportNotice({ fileName: savedFileName, destination: chosenDestination });
+          appendLog('success', `${successMessage}: ${savedFileName}`, successDetail, {
+            fileName: savedFileName,
+            destinationLabel: chosenDestination,
+            blob,
+          });
+          return;
+        } catch (err) {
+          if (err instanceof Error && err.name === 'AbortError') {
+            appendLog('info', `Salvataggio annullato dall’utente per ${defaultFileName}`);
+            return;
+          }
+          const fallbackMsg =
+            err instanceof Error
+              ? err.message
+              : 'Finestra "Salva con nome" non disponibile in questo contesto.';
+          triggerBrowserDownload(blob, defaultFileName);
+          setExportNotice({ fileName: defaultFileName, destination: defaultDestination });
+          appendLog(
+            'warning',
+            `Salvataggio diretto in ${defaultDestination}: ${defaultFileName}`,
+            `${fallbackMsg}${successDetail ? ` · ${successDetail}` : ''}`,
+            {
+              fileName: defaultFileName,
+              destinationLabel: defaultDestination,
+              blob,
+            }
+          );
+          return;
+        }
+      }
+
+      triggerBrowserDownload(blob, defaultFileName);
+      setExportNotice({ fileName: defaultFileName, destination: defaultDestination });
+      appendLog('success', `${successMessage}: ${defaultFileName}`, successDetail, {
+        fileName: defaultFileName,
+        destinationLabel: defaultDestination,
+        blob,
+      });
+    },
+    [appendLog, askSaveLocation]
+  );
+
+  // Esportazione ZIP nelle 3 modalità richieste (con suffisso _pdf.zip o _html.zip)
   const handleExportZip = useCallback(
     async (mode: ZipExportMode) => {
       setIsBusy(true);
@@ -387,12 +648,8 @@ export default function App() {
 
       try {
         const result = await buildExportZip(items, format, mode);
-        triggerBrowserDownload(result.blob, result.zipFileName);
-        appendLog(
-          'success',
-          `Archivio scaricato: ${result.zipFileName}`,
-          `${result.invoiceCount} fatture · ${result.reportCount} report${result.skippedCount > 0 ? ` · ${result.skippedCount} file con errori esclusi` : ''}`
-        );
+        const detail = `${result.invoiceCount} fatture · ${result.reportCount} report${result.skippedCount > 0 ? ` · ${result.skippedCount} file con errori esclusi` : ''}`;
+        await performDownload(result.blob, result.zipFileName, 'Archivio scaricato', detail);
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'Errore generazione ZIP.';
         appendLog('error', 'Impossibile generare l’archivio ZIP', msg);
@@ -400,50 +657,50 @@ export default function App() {
         setIsBusy(false);
       }
     },
-    [appendLog, format, items]
+    [appendLog, format, items, performDownload]
   );
 
   // Download singolo documento (Fattura o Report)
   const handleDownloadSingleInvoice = useCallback(
-    (item: ProcessedFileItem, targetFormat: OutputFormat = format) => {
+    async (item: ProcessedFileItem, targetFormat: OutputFormat = format) => {
       if (!item.parsed) return;
       const base = getBaseFileName(item.originalName);
       const outName = `${base}.${targetFormat}`;
 
-      if (targetFormat === 'html') {
-        const html = generateInvoiceHtml(item.parsed, item.originalName);
-        triggerBrowserDownload(new Blob([html], { type: 'text/html;charset=utf-8' }), outName);
-      } else {
-        const pdfBytes = generateInvoicePdfBytes(item.parsed, item.originalName);
-        triggerBrowserDownload(
-          new Blob([pdfBytes.buffer as ArrayBuffer], { type: 'application/pdf' }),
-          outName
-        );
-      }
-      appendLog('success', `Esportazione singola completata: ${outName}`);
+      const blob =
+        targetFormat === 'html'
+          ? new Blob([generateInvoiceHtml(item.parsed, item.originalName)], {
+              type: 'text/html;charset=utf-8',
+            })
+          : new Blob(
+              [generateInvoicePdfBytes(item.parsed, item.originalName).buffer as ArrayBuffer],
+              { type: 'application/pdf' }
+            );
+
+      await performDownload(blob, outName, 'Esportazione singola completata');
     },
-    [appendLog, format]
+    [format, performDownload]
   );
 
   const handleDownloadSingleReport = useCallback(
-    (item: ProcessedFileItem, targetFormat: OutputFormat = format) => {
+    async (item: ProcessedFileItem, targetFormat: OutputFormat = format) => {
       if (!item.parsed) return;
       const base = getBaseFileName(item.originalName);
       const outName = `${base}_report.${targetFormat}`;
 
-      if (targetFormat === 'html') {
-        const html = generateReportHtml(item.parsed, item.originalName);
-        triggerBrowserDownload(new Blob([html], { type: 'text/html;charset=utf-8' }), outName);
-      } else {
-        const pdfBytes = generateReportPdfBytes(item.parsed, item.originalName);
-        triggerBrowserDownload(
-          new Blob([pdfBytes.buffer as ArrayBuffer], { type: 'application/pdf' }),
-          outName
-        );
-      }
-      appendLog('success', `Report tecnico generato: ${outName}`);
+      const blob =
+        targetFormat === 'html'
+          ? new Blob([generateReportHtml(item.parsed, item.originalName)], {
+              type: 'text/html;charset=utf-8',
+            })
+          : new Blob(
+              [generateReportPdfBytes(item.parsed, item.originalName).buffer as ArrayBuffer],
+              { type: 'application/pdf' }
+            );
+
+      await performDownload(blob, outName, 'Report tecnico generato');
     },
-    [appendLog, format]
+    [format, performDownload]
   );
 
   const validCount = useMemo(
@@ -453,16 +710,13 @@ export default function App() {
 
   return (
     <div className="min-h-screen flex flex-col bg-white text-black">
-      {/* Header centrato con titolo in verde scuro #004d00 e descrizione (<= 100 parole) */}
+      {/* Header centrato con titolo "Fatturalo versione 1.6" in verde scuro #004d00 e descrizione da /descrizione.txt */}
       <header className="mx-auto w-full max-w-6xl px-6 pt-10 pb-6 text-center">
-        <h1 className="text-4xl font-bold tracking-tight text-[#004d00]">Fatturalo</h1>
+        <h1 className="text-4xl font-bold tracking-tight text-[#004d00]">
+          Fatturalo versione {APP_VERSION}
+        </h1>
         <p className="mx-auto mt-4 max-w-3xl text-base leading-relaxed text-black">
-          Fatturalo converte e analizza localmente i file XML della Fattura Elettronica italiana
-          (FatturaPA) trasformandoli in documenti HTML o PDF pronti per la consultazione e
-          l’archiviazione. Ogni operazione — lettura dei file, decompressione degli archivi ZIP,
-          scansione delle cartelle e generazione dei report tecnici — avviene interamente nel tuo
-          browser, senza inviare alcun dato a server esterni. L’applicazione funziona anche su
-          protocollo HTTP standard e offline.
+          {descrizione}
         </p>
       </header>
 
@@ -474,6 +728,19 @@ export default function App() {
             setFormat(nextFormat);
             appendLog('info', `Formato di output impostato su ${nextFormat.toUpperCase()}`);
           }}
+          askSaveLocation={askSaveLocation}
+          onAskSaveLocationChange={(ask) => {
+            setAskSaveLocation(ask);
+            appendLog(
+              'info',
+              ask
+                ? 'Modalità "Chiedi dove salvare" attivata per i prossimi export.'
+                : 'Modalità download diretto nella cartella predefinita attivata.'
+            );
+          }}
+          savePickerAvailable={savePickerAvailable}
+          exportNotice={exportNotice}
+          onDismissExportNotice={() => setExportNotice(null)}
           onXmlFilesSelected={handleXmlFilesSelected}
           onZipFilesSelected={handleZipFilesSelected}
           onFolderFilesSelected={handleFolderFilesSelected}
@@ -503,12 +770,40 @@ export default function App() {
         <LogPanel
           logs={logs}
           onClearLogs={() => setLogs([])}
+          onOpenDownloadFolder={handleOpenDownloadFolder}
         />
       </main>
 
-      {/* Footer in basso a destra con firma in corsivo verde scuro #004d00 */}
-      <footer className="mx-auto w-full max-w-6xl border-t border-neutral-200 px-6 py-5 flex justify-end">
-        <span className="italic text-sm font-medium text-[#004d00]">made by Ancucchi</span>
+      {/* Footer: GitHub a sinistra, Versione + data al centro, firma a destra — tutto in corsivo verde scuro #004d00 */}
+      <footer className="mx-auto w-full max-w-6xl border-t border-neutral-200 px-6 py-5 grid grid-cols-1 gap-2 items-center text-center sm:grid-cols-3 text-sm italic font-medium text-[#004d00]">
+        <div className="flex justify-center sm:justify-start">
+          <a
+            href={GITHUB_REPO_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="Verifica il codice sorgente di Fatturalo su GitHub"
+            title="Codice sorgente su GitHub"
+            className="inline-flex items-center gap-1.5 text-[#004d00] hover:opacity-80 transition-opacity"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              width="16"
+              height="16"
+              fill="currentColor"
+              aria-hidden="true"
+              className="shrink-0"
+            >
+              <path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0 0 24 12c0-6.63-5.37-12-12-12Z" />
+            </svg>
+            <span>GitHub</span>
+          </a>
+        </div>
+        <div className="text-center">
+          Versione n. {APP_VERSION} - Generata in data {APP_BUILD_DATE}
+        </div>
+        <div className="flex justify-center sm:justify-end">
+          <span>made by Ancucchi</span>
+        </div>
       </footer>
 
       {/* Modale di anteprima fattura / report tecnico */}

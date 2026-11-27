@@ -8,12 +8,20 @@ export type ZipExportMode = 'invoices_only' | 'reports_only' | 'invoices_and_rep
 
 export type LogLevel = 'info' | 'success' | 'warning' | 'error';
 
+export interface LogDownloadAction {
+  fileName: string;
+  destinationLabel: string;
+  blob: Blob;
+  directoryHandle?: unknown;
+}
+
 export interface LogEntry {
   id: string;
   timestamp: string;
   level: LogLevel;
   message: string;
   detail?: string;
+  downloadAction?: LogDownloadAction;
 }
 
 export interface Indirizzo {
@@ -177,7 +185,7 @@ export interface ProcessedFileItem {
   id: string;
   originalName: string;
   relativePath: string;
-  sourceType: 'xml' | 'zip' | 'folder' | 'sample';
+  sourceType: 'xml' | 'p7m' | 'tsd' | 'zip' | 'folder' | 'sample';
   status: 'success' | 'warning' | 'error';
   parsed?: ParsedFattura;
   errorMessage?: string;

@@ -1,0 +1,1 @@
+Fatturalo converte e analizza localmente i file XML della Fattura Elettronica italiana (FatturaPA), inclusi file firmati (.p7m), marcati temporalmente (.tsd) e archivi compressi (.zip) anche annidati. Ogni operazione — lettura cartelle, estrazione, validazione e generazione HTML o PDF — avviene interamente nel browser senza inviare dati a server esterni.

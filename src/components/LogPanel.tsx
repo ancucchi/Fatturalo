@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
-import { Copy, Download, Trash2, Check } from 'lucide-react';
-import type { LogEntry, LogLevel } from '../types/fattura';
+import { Copy, Download, Trash2, Check, FolderOpen } from 'lucide-react';
+import type { LogDownloadAction, LogEntry, LogLevel } from '../types/fattura';
 import { copyTextToClipboard, triggerBrowserDownload } from '../utils/archiveService';
 
 interface LogPanelProps {
   logs: LogEntry[];
   onClearLogs: () => void;
+  onOpenDownloadFolder: (action: LogDownloadAction) => void;
 }
 
 const LEVEL_STYLES: Record<LogLevel, { label: string; textClass: string; rowClass: string }> = {
@@ -32,18 +33,24 @@ const LEVEL_STYLES: Record<LogLevel, { label: string; textClass: string; rowClas
 };
 
 /**
- * Pannello dei log operativi in tempo reale con timestamp, copia negli appunti
- * (compatibile HTTP) ed esportazione in formato testo.
+ * Pannello dei log operativi in tempo reale con timestamp, copia negli appunti,
+ * esportazione .txt e tasto cartellina per la destinazione dei download.
  */
-export const LogPanel: React.FC<LogPanelProps> = ({ logs, onClearLogs }) => {
+export const LogPanel: React.FC<LogPanelProps> = ({
+  logs,
+  onClearLogs,
+  onOpenDownloadFolder,
+}) => {
   const [copied, setCopied] = useState(false);
 
   const formatAllLogsAsText = () =>
     logs
-      .map(
-        (entry) =>
-          `[${entry.timestamp}] [${LEVEL_STYLES[entry.level].label}] ${entry.message}${entry.detail ? ` — ${entry.detail}` : ''}`
-      )
+      .map((entry) => {
+        const dest = entry.downloadAction
+          ? ` [Destinazione: ${entry.downloadAction.destinationLabel}]`
+          : '';
+        return `[${entry.timestamp}] [${LEVEL_STYLES[entry.level].label}] ${entry.message}${entry.detail ? ` — ${entry.detail}` : ''}${dest}`;
+      })
       .join('\n');
 
   const handleCopy = async () => {
@@ -122,13 +129,13 @@ export const LogPanel: React.FC<LogPanelProps> = ({ logs, onClearLogs }) => {
       </div>
 
       <div
-        className="mt-4 max-h-64 overflow-y-auto border border-neutral-200 font-mono text-xs"
+        className="mt-4 max-h-72 overflow-y-auto border border-neutral-200 font-mono text-xs"
         role="log"
         aria-live="polite"
       >
         {logs.length === 0 ? (
           <div className="p-4 text-center font-sans text-sm text-neutral-600">
-            Nessuna operazione registrata. Carica un file XML, uno ZIP o una cartella per iniziare.
+            Nessuna operazione registrata. Carica un file XML, P7M, TSD, uno ZIP o una cartella per iniziare.
           </div>
         ) : (
           <ul className="divide-y divide-neutral-200">
@@ -137,7 +144,7 @@ export const LogPanel: React.FC<LogPanelProps> = ({ logs, onClearLogs }) => {
               return (
                 <li
                   key={entry.id}
-                  className={`flex flex-col gap-1 px-3 py-2 sm:flex-row sm:items-baseline sm:gap-3 ${style.rowClass}`}
+                  className={`flex flex-col gap-1 px-3 py-2 sm:flex-row sm:items-center sm:gap-3 ${style.rowClass}`}
                 >
                   <span className="shrink-0 text-neutral-500 tabular-nums">{entry.timestamp}</span>
                   <span className={`w-14 shrink-0 font-bold ${style.textClass}`}>
@@ -148,7 +155,23 @@ export const LogPanel: React.FC<LogPanelProps> = ({ logs, onClearLogs }) => {
                     {entry.detail && (
                       <span className="ml-1.5 text-neutral-700">— {entry.detail}</span>
                     )}
+                    {entry.downloadAction && (
+                      <span className="ml-2 text-neutral-700">
+                        · Cartella destinazione: <strong>{entry.downloadAction.destinationLabel}</strong>
+                      </span>
+                    )}
                   </div>
+                  {entry.downloadAction && (
+                    <button
+                      type="button"
+                      onClick={() => onOpenDownloadFolder(entry.downloadAction!)}
+                      aria-label={`Apri o scegli cartella di destinazione per ${entry.downloadAction.fileName}`}
+                      title={`Apri / scegli cartella di destinazione per ${entry.downloadAction.fileName}`}
+                      className="inline-flex h-7 w-7 shrink-0 items-center justify-center border border-neutral-300 bg-white text-[#004d00] transition-colors hover:border-[#004d00] hover:bg-[#f4f8f4] cursor-pointer"
+                    >
+                      <FolderOpen className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                  )}
                 </li>
               );
             })}
