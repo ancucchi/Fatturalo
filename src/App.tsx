@@ -2,7 +2,7 @@
  * @license
  * SPDX-License-Identifier: Apache-2.0
  *
- * Fatturalo versione 1.6 — Applicazione web 100% client-side per l'analisi e la conversione
+ * Fatturalo versione 1.7 — Applicazione web 100% client-side per l'analisi e la conversione
  * di Fatture Elettroniche italiane (FatturaPA XML, P7M, TSD, ZIP) in HTML e PDF.
  */
 
@@ -12,6 +12,7 @@ import { InvoiceQueueTable, type PreviewMode } from './components/InvoiceQueueTa
 import { LogPanel } from './components/LogPanel';
 import { OperationalControls } from './components/OperationalControls';
 import { PreviewModal } from './components/PreviewModal';
+import { SafeDescription } from './components/SafeDescription';
 import type {
   LogDownloadAction,
   LogEntry,
@@ -710,14 +711,14 @@ export default function App() {
 
   return (
     <div className="min-h-screen flex flex-col bg-white text-black">
-      {/* Header centrato con titolo "Fatturalo versione 1.6" in verde scuro #004d00 e descrizione da /descrizione.txt */}
+      {/* Header centrato con titolo "Fatturalo versione 1.7" in verde scuro #004d00 e descrizione da /descrizione.txt */}
       <header className="mx-auto w-full max-w-6xl px-6 pt-10 pb-6 text-center">
         <h1 className="text-4xl font-bold tracking-tight text-[#004d00]">
           Fatturalo versione {APP_VERSION}
         </h1>
-        <p className="mx-auto mt-4 max-w-3xl text-base leading-relaxed text-black">
-          {descrizione}
-        </p>
+        <div className="mx-auto mt-4 max-w-3xl text-base leading-relaxed text-black">
+          <SafeDescription html={descrizione} />
+        </div>
       </header>
 
       {/* Area Operativa, Elenco Documenti e Pannello Log */}

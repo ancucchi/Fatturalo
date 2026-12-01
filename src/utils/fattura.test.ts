@@ -8,6 +8,7 @@ import { buildExportZip, extractXmlEntriesFromZip } from './archiveService';
 import { unwrapP7mOrTsd } from './p7mTsdExtractor';
 import { SAMPLE_FATTURA_XMLS } from './sampleInvoices';
 import { escapeHtml, sanitizeRelativePath, stripXmlExtension } from './sanitize';
+import { parseSafeHtmlDescription } from './safeHtmlDescription';
 import type { ProcessedFileItem } from '../types/fattura';
 
 // Helper per costruire nodi ASN.1 DER / BER nei test di estrazione P7M/TSD
@@ -274,4 +275,31 @@ test('sanitizeRelativePath e stripXmlExtension gestiscono XML, P7M e TSD senza p
   assert.equal(stripXmlExtension('cartella/fattura.XML'), 'cartella/fattura');
   assert.equal(stripXmlExtension('cartella/fattura.xml.p7m'), 'cartella/fattura');
   assert.equal(stripXmlExtension('cartella/fattura.xml.p7m.tsd'), 'cartella/fattura');
+});
+
+test('parseSafeHtmlDescription elabora br, b, i, link sicuri e blocca script/XSS', () => {
+  const nodes = parseSafeHtmlDescription(
+    'Prima riga <br><b>Grassetto</b> &amp; <i>Corsivo</i> <script>alert(1)</script><a href="javascript:alert(2)">NoJS</a>'
+  );
+  assert.equal(nodes[0]?.type, 'text');
+  assert.equal(nodes[1]?.type, 'br');
+  assert.deepEqual(nodes[2], {
+    type: 'element',
+    tag: 'b',
+    href: undefined,
+    children: [{ type: 'text', text: 'Grassetto' }],
+  });
+  assert.deepEqual(nodes[3], { type: 'text', text: ' & ' });
+  assert.deepEqual(nodes[4], {
+    type: 'element',
+    tag: 'i',
+    href: undefined,
+    children: [{ type: 'text', text: 'Corsivo' }],
+  });
+  assert.deepEqual(nodes[6], {
+    type: 'element',
+    tag: 'a',
+    href: undefined,
+    children: [{ type: 'text', text: 'NoJS' }],
+  });
 });
