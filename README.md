@@ -52,31 +52,5 @@ Una volta caricati i documenti nella coda di lavorazione puoi:
 
 ---
 
-## Sviluppo locale e test
 
-Requisiti: Node.js 20+.
-
-```bash
-# Installazione delle dipendenze
-npm install
-
-# Avvio del server di sviluppo su http://localhost:3000
-npm run dev
-
-# Verifica TypeScript (typecheck)
-npm run lint
-
-# Esecuzione dei test unitari (parser XML, P7M/TSD, XSS, PDF e ZIP)
-npx tsx --test src/utils/fattura.test.ts
-
-# Build di produzione statica (cartella dist/)
-npm run build
-```
-
-La descrizione mostrata nella home page viene caricata dinamicamente dal file `descrizione.txt` nella root del progetto (incluso anche nella build `dist/` e dotato di fallback integrato per l'uso offline).
-
----
-
-## Licenza
-
-Distribuito sotto licenza **Apache-2.0**.
+*Made by Ancucchi*
