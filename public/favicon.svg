@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Fatturalo">
+  <rect width="64" height="64" rx="12" fill="#004d00" />
+  <path
+    d="M16 10h22l12 12v32a2 2 0 0 1-2 2H16a2 2 0 0 1-2-2V12a2 2 0 0 1 2-2z"
+    fill="#ffffff"
+  />
+  <path d="M38 10v12h12z" fill="#c8e6c9" />
+  <path d="M20 20h13v4.5H25v5h7v4.5h-7V44h-5V20z" fill="#004d00" />
+  <rect x="36" y="30" width="8" height="3" rx="1.5" fill="#004d00" opacity="0.4" />
+  <rect x="36" y="36" width="8" height="3" rx="1.5" fill="#004d00" opacity="0.4" />
+  <rect x="20" y="48" width="24" height="3" rx="1.5" fill="#004d00" opacity="0.4" />
+</svg>
