@@ -10,6 +10,7 @@ import type {
   DatiDocumentoCollegato,
   DatiRitenuta,
   DatiTrasmissione,
+  DatiTrasporto,
   DettaglioPagamento,
   FatturaBody,
   Indirizzo,
@@ -107,6 +108,28 @@ export const ESIGIBILITA_IVA_LABELS: Record<string, string> = {
   I: 'Immediata',
   D: 'Differita',
   S: 'Scissione dei pagamenti (Split Payment)',
+};
+
+export const SOCIO_UNICO_LABELS: Record<string, string> = {
+  SU: 'socio unico',
+  SM: 'più soci',
+};
+
+export const STATO_LIQUIDAZIONE_LABELS: Record<string, string> = {
+  LS: 'in liquidazione',
+  LN: 'non in liquidazione',
+};
+
+export const TIPO_CESSIONE_LABELS: Record<string, string> = {
+  SC: 'Sconto',
+  PR: 'Premio',
+  AB: 'Abbuono',
+  AC: 'Spesa accessoria',
+};
+
+export const SOGGETTO_EMITTENTE_LABELS: Record<string, string> = {
+  CC: 'Cessionario / Committente',
+  TZ: 'Terzo',
 };
 
 /**
@@ -399,6 +422,27 @@ function extractIndirizzo(sedeNode: XmlNode | undefined): Indirizzo | undefined 
   };
 }
 
+function extractSimpleParty(node: XmlNode | undefined):
+  | { denominazione: string; idPaese?: string; idCodice?: string; codiceFiscale?: string }
+  | undefined {
+  if (!node) return undefined;
+  const datiAnag = findChild(node, 'DatiAnagrafici');
+  if (!datiAnag) return undefined;
+  const idFisc = findChild(datiAnag, 'IdFiscaleIVA');
+  const anag = findChild(datiAnag, 'Anagrafica');
+  const denominazione =
+    getText(anag, 'Denominazione') ||
+    [getText(anag, 'Nome'), getText(anag, 'Cognome')].filter(Boolean).join(' ') ||
+    'Soggetto non specificato';
+
+  return {
+    denominazione,
+    idPaese: getText(idFisc, 'IdPaese') || undefined,
+    idCodice: getText(idFisc, 'IdCodice') || undefined,
+    codiceFiscale: getText(datiAnag, 'CodiceFiscale') || undefined,
+  };
+}
+
 function extractSoggetto(node: XmlNode | undefined): SoggettoFiscale {
   const datiAnagrafici = findChild(node, 'DatiAnagrafici');
   const idFiscaleIVA = findChild(datiAnagrafici, 'IdFiscaleIVA');
@@ -411,18 +455,38 @@ function extractSoggetto(node: XmlNode | undefined): SoggettoFiscale {
     [getText(anagrafica, 'Nome'), getText(anagrafica, 'Cognome')].filter(Boolean).join(' ') ||
     'Soggetto non specificato';
 
+  const albo = getText(datiAnagrafici, 'AlboProfessionale');
+  const provAlbo = getText(datiAnagrafici, 'ProvinciaAlbo');
+  const numAlbo = getText(datiAnagrafici, 'NumeroIscrizioneAlbo');
+  const dataAlbo = getText(datiAnagrafici, 'DataIscrizioneAlbo');
+  const alboParts = [
+    albo,
+    provAlbo ? `(${provAlbo})` : '',
+    numAlbo ? `n. ${numAlbo}` : '',
+    dataAlbo ? `del ${dataAlbo}` : '',
+  ].filter(Boolean);
+
   return {
     denominazione,
+    titolo: getText(anagrafica, 'Titolo') || undefined,
+    codEori: getText(anagrafica, 'CodEORI') || undefined,
     idPaese: getText(idFiscaleIVA, 'IdPaese') || undefined,
     idCodice: getText(idFiscaleIVA, 'IdCodice') || undefined,
     codiceFiscale: getText(datiAnagrafici, 'CodiceFiscale') || undefined,
     regimeFiscale: getText(datiAnagrafici, 'RegimeFiscale') || undefined,
+    alboProfessionale: alboParts.length > 0 ? alboParts.join(' ') : undefined,
     sede: extractIndirizzo(findChild(node, 'Sede')),
+    stabileOrganizzazione: extractIndirizzo(findChild(node, 'StabileOrganizzazione')),
     telefono: getText(contatti, 'Telefono') || undefined,
     fax: getText(contatti, 'Fax') || undefined,
     email: getText(contatti, 'Email') || undefined,
     reaUfficio: getText(rea, 'Ufficio') || undefined,
     reaNumero: getText(rea, 'NumeroREA') || undefined,
+    reaCapitaleSociale: getNumber(rea, 'CapitaleSociale'),
+    reaSocioUnico: getText(rea, 'SocioUnico') || undefined,
+    reaStatoLiquidazione: getText(rea, 'StatoLiquidazione') || undefined,
+    riferimentoAmministrazione: getText(node, 'RiferimentoAmministrazione') || undefined,
+    rappresentanteFiscale: extractSimpleParty(findChild(node, 'RappresentanteFiscale')),
   };
 }
 
@@ -433,11 +497,56 @@ function formatScontiMaggiorazioni(nodes: XmlNode[]): string | undefined {
       const tipo = getText(n, 'Tipo') === 'MG' ? 'Magg.' : 'Sconto';
       const perc = getNumber(n, 'Percentuale');
       const imp = getNumber(n, 'Importo');
-      if (perc !== undefined) return `${tipo} ${perc}%`;
-      if (imp !== undefined) return `${tipo} ${imp.toFixed(2)}`;
-      return tipo;
+      const parts: string[] = [tipo];
+      if (perc !== undefined) parts.push(`${perc.toLocaleString('it-IT', { maximumFractionDigits: 2 })}%`);
+      if (imp !== undefined) parts.push(imp.toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+      return parts.join(' ');
     })
     .join(', ');
+}
+
+function computeScontiMaggiorazioniNetto(nodes: XmlNode[]): number {
+  let total = 0;
+  for (const n of nodes) {
+    const tipo = getText(n, 'Tipo');
+    const imp = getNumber(n, 'Importo');
+    if (imp !== undefined) {
+      total += tipo === 'MG' ? imp : -imp;
+    }
+  }
+  return total;
+}
+
+function extractDatiTrasporto(node: XmlNode | undefined): DatiTrasporto | undefined {
+  if (!node) return undefined;
+  const vettore = findChild(node, 'DatiAnagraficiVettore');
+  const vettIdFisc = findChild(vettore, 'IdFiscaleIVA');
+  const vettAnag = findChild(vettore, 'Anagrafica');
+  const vettDenom =
+    getText(vettAnag, 'Denominazione') ||
+    [getText(vettAnag, 'Nome'), getText(vettAnag, 'Cognome')].filter(Boolean).join(' ') ||
+    undefined;
+  const vettIdStr = [getText(vettIdFisc, 'IdPaese'), getText(vettIdFisc, 'IdCodice')].filter(Boolean).join('');
+
+  const result: DatiTrasporto = {
+    vettoreDenominazione: vettDenom,
+    vettoreIdFiscale: vettIdStr || getText(vettore, 'CodiceFiscale') || undefined,
+    mezzoTrasporto: getText(node, 'MezzoTrasporto') || undefined,
+    causaleTrasporto: getText(node, 'CausaleTrasporto') || undefined,
+    numeroColli: getText(node, 'NumeroColli') || undefined,
+    descrizione: getText(node, 'Descrizione') || undefined,
+    unitaMisuraPeso: getText(node, 'UnitaMisuraPeso') || undefined,
+    pesoLordo: getNumber(node, 'PesoLordo'),
+    pesoNetto: getNumber(node, 'PesoNetto'),
+    dataOraRitiro: getText(node, 'DataOraRitiro') || undefined,
+    dataInizioTrasporto: getText(node, 'DataInizioTrasporto') || undefined,
+    tipoResa: getText(node, 'TipoResa') || undefined,
+    indirizzoResa: extractIndirizzo(findChild(node, 'IndirizzoResa')),
+    dataOraConsegna: getText(node, 'DataOraConsegna') || undefined,
+  };
+
+  const hasAny = Object.values(result).some((v) => v !== undefined);
+  return hasAny ? result : undefined;
 }
 
 function extractBody(bodyNode: XmlNode): FatturaBody {
@@ -451,6 +560,13 @@ function extractBody(bodyNode: XmlNode): FatturaBody {
   const importoTotaleDocumento = getNumber(datiGenDoc, 'ImportoTotaleDocumento');
   const arrotondamento = getNumber(datiGenDoc, 'Arrotondamento');
   const art73 = getText(datiGenDoc, 'Art73') || undefined;
+  const scontiDocNodes = findChildren(datiGenDoc, 'ScontoMaggiorazione');
+  const scontoMaggiorazioneDocumentoText = formatScontiMaggiorazioni(scontiDocNodes);
+  const scontoMaggiorazioneDocumentoImporto =
+    scontiDocNodes.some((n) => getNumber(n, 'Importo') !== undefined)
+      ? computeScontiMaggiorazioniNetto(scontiDocNodes)
+      : undefined;
+
   const causali = findChildren(datiGenDoc, 'Causale')
     .map((c) => c.text.trim())
     .filter(Boolean);
@@ -497,6 +613,9 @@ function extractBody(bodyNode: XmlNode): FatturaBody {
           idDocumento: idDoc,
           data: getText(node, 'Data') || undefined,
           numItem: getText(node, 'NumItem') || undefined,
+          codiceCommessaConvenzione: getText(node, 'CodiceCommessaConvenzione') || undefined,
+          codiceCUP: getText(node, 'CodiceCUP') || undefined,
+          codiceCIG: getText(node, 'CodiceCIG') || undefined,
         });
       }
     }
@@ -512,6 +631,18 @@ function extractBody(bodyNode: XmlNode): FatturaBody {
     }
   }
 
+  const datiSal = findChildren(datiGenerali, 'DatiSAL')
+    .map((s) => getText(s, 'RiferimentoFase'))
+    .filter(Boolean);
+
+  const datiTrasporto = extractDatiTrasporto(findChild(datiGenerali, 'DatiTrasporto'));
+
+  const fattPrincNode = findChild(datiGenerali, 'FatturaPrincipale');
+  const fattPrincNum = getText(fattPrincNode, 'NumeroFatturaPrincipale');
+  const fatturaPrincipale = fattPrincNum
+    ? { numero: fattPrincNum, data: getText(fattPrincNode, 'DataFatturaPrincipale') || undefined }
+    : undefined;
+
   const beniServizi = findChild(bodyNode, 'DatiBeniServizi');
   const linee: LineaDettaglio[] = findChildren(beniServizi, 'DettaglioLinee').map((l, idx) => {
     const codici = findChildren(l, 'CodiceArticolo').map((ca) => {
@@ -519,6 +650,18 @@ function extractBody(bodyNode: XmlNode): FatturaBody {
       const val = getText(ca, 'CodiceValore');
       return tipo ? `${tipo}: ${val}` : val;
     });
+    const altriDati = findChildren(l, 'AltriDatiGestionali')
+      .map((adg) => {
+        const parts = [
+          getText(adg, 'TipoDato'),
+          getText(adg, 'RiferimentoTesto'),
+          getText(adg, 'RiferimentoNumero'),
+          getText(adg, 'RiferimentoData'),
+        ].filter(Boolean);
+        return parts.join(' · ');
+      })
+      .filter(Boolean);
+
     return {
       numeroLinea: getText(l, 'NumeroLinea') || String(idx + 1),
       tipoCessionePrestazione: getText(l, 'TipoCessionePrestazione') || undefined,
@@ -534,6 +677,7 @@ function extractBody(bodyNode: XmlNode): FatturaBody {
       aliquotaIVA: getNumber(l, 'AliquotaIVA') ?? 0,
       natura: getText(l, 'Natura') || undefined,
       riferimentoAmministrazione: getText(l, 'RiferimentoAmministrazione') || undefined,
+      altriDatiGestionali: altriDati.length > 0 ? altriDati : undefined,
     };
   });
 
@@ -554,6 +698,13 @@ function extractBody(bodyNode: XmlNode): FatturaBody {
   for (const dpNode of findChildren(bodyNode, 'DatiPagamento')) {
     for (const det of findChildren(dpNode, 'DettaglioPagamento')) {
       const mod = getText(det, 'ModalitaPagamento') || 'MP05';
+      const quietanzanteParts = [
+        getText(det, 'TitoloQuietanzante'),
+        getText(det, 'NomeQuietanzante'),
+        getText(det, 'CognomeQuietanzante'),
+        getText(det, 'CFQuietanzante') ? `CF ${getText(det, 'CFQuietanzante')}` : '',
+      ].filter(Boolean);
+
       pagamenti.push({
         beneficiario: getText(det, 'Beneficiario') || undefined,
         modalitaPagamento: mod,
@@ -562,11 +713,15 @@ function extractBody(bodyNode: XmlNode): FatturaBody {
         giorniTerminiPagamento: getText(det, 'GiorniTerminiPagamento') || undefined,
         dataScadenzaPagamento: getText(det, 'DataScadenzaPagamento') || undefined,
         importoPagamento: getNumber(det, 'ImportoPagamento') ?? 0,
+        codUfficioPostale: getText(det, 'CodUfficioPostale') || undefined,
+        quietanzante: quietanzanteParts.length > 0 ? quietanzanteParts.join(' ') : undefined,
         istitutoFinanziario: getText(det, 'IstitutoFinanziario') || undefined,
         iban: getText(det, 'IBAN') || undefined,
         abi: getText(det, 'ABI') || undefined,
         cab: getText(det, 'CAB') || undefined,
         bic: getText(det, 'BIC') || undefined,
+        scontoPagamentoAnticipato: getNumber(det, 'ScontoPagamentoAnticipato'),
+        penalitaPagamentiRitardati: getNumber(det, 'PenalitaPagamentiRitardati'),
       });
     }
   }
@@ -595,11 +750,16 @@ function extractBody(bodyNode: XmlNode): FatturaBody {
     importoTotaleDocumento,
     arrotondamento,
     art73,
+    scontoMaggiorazioneDocumentoText,
+    scontoMaggiorazioneDocumentoImporto,
     causali,
     datiRitenuta,
     datiCassa,
     datiBollo,
     documentiCollegati,
+    datiSal: datiSal.length > 0 ? datiSal : undefined,
+    datiTrasporto,
+    fatturaPrincipale,
     linee,
     riepilogoIVA,
     condizioniPagamento,
@@ -656,6 +816,10 @@ export function parseFatturaPA(input: string | Uint8Array): ParsedFattura {
 
   const cedente = extractSoggetto(findChild(header, 'CedentePrestatore'));
   const cessionario = extractSoggetto(findChild(header, 'CessionarioCommittente'));
+  const rappresentanteFiscale = extractSimpleParty(findChild(header, 'RappresentanteFiscale'));
+  const terzoIntermediario = extractSimpleParty(findChild(header, 'TerzoIntermediarioOSoggettoEmittente'));
+  const soggettoEmittente = getText(header, 'SoggettoEmittente') || undefined;
+
   const bodies = bodyNodes.map(extractBody);
   const versione = root.attributes.versione || datiTrasmissione.formatoTrasmissione || 'FPR12';
 
@@ -728,8 +892,12 @@ export function parseFatturaPA(input: string | Uint8Array): ParsedFattura {
     if (b.importoTotaleDocumento !== undefined) {
       const diff = Math.abs(b.importoTotaleDocumento - b.totaleCalcolato);
       const bollo = b.datiBollo?.importoBollo ?? 0;
+      const scontoDoc = b.scontoMaggiorazioneDocumentoImporto ?? 0;
       const diffNoBollo = Math.abs(b.importoTotaleDocumento - (b.sommaImponibili + b.sommaImposte + (b.arrotondamento ?? 0)));
-      const effectiveDiff = Math.min(diff, diffNoBollo);
+      const diffWithDocDiscount = Math.abs(
+        b.importoTotaleDocumento - (b.totaleCalcolato + scontoDoc)
+      );
+      const effectiveDiff = Math.min(diff, diffNoBollo, diffWithDocDiscount);
       const isOk = effectiveDiff <= 0.05;
       validationChecks.push({
         id: `totale-check-${idx}`,
@@ -759,6 +927,9 @@ export function parseFatturaPA(input: string | Uint8Array): ParsedFattura {
     datiTrasmissione,
     cedente,
     cessionario,
+    rappresentanteFiscale,
+    terzoIntermediario,
+    soggettoEmittente,
     bodies,
     validationChecks,
     isValidStructure,

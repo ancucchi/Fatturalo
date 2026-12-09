@@ -2,23 +2,41 @@
 
 **Fatturalo** è un'applicazione web open source progettata per **leggere, analizzare e convertire le Fatture Elettroniche italiane (standard FatturaPA)** in documenti **HTML** e **PDF** immediatamente consultabili e stampabili, accompagnati da report tecnici di controllo.
 
-Tutta l'elaborazione avviene **interamente nel browser dell'utente (100% client-side)**: nessun file XML, firmato o archivio compresso viene mai inviato a server esterni o servizi cloud. Questo garantisce la massima riservatezza per dati fiscali, anagrafiche e documenti aziendali, rendendo lo strumento utilizzabile anche su connessioni `http://` locali, su GitHub Pages, in modalità offline e all'interno di pacchetti desktop portatili (es. Tauri).
+Tutta l'elaborazione avviene **interamente nel browser dell'utente (100% client-side)**: nessun file XML, firmato o archivio compresso viene mai inviato a server esterni o servizi cloud. Questo garantisce la massima riservatezza per dati fiscali, anagrafiche e documenti aziendali, rendendo lo strumento utilizzabile anche su connessioni `http://` locali, su sottocartelle IIS/Cloudflare, in modalità offline e all'interno di pacchetti desktop portatili (es. Tauri).
 
-- **Versione attuale:** `1.6` (`27/11/2026`)
-- **Demo online:** [ancucchi.github.io/fatturalo](https://ancucchi.github.io/fatturalo/index.html)
+- **Versione attuale:** `1.9` (`09/12/2026`)
 - **Repository:** [github.com/ancucchi/Fatturalo](https://github.com/ancucchi/Fatturalo)
+
+---
+
+## Screenshot
+
+### Interfaccia principale
+Caricamento file/cartelle, scelta formato HTML/PDF, esportazione ZIP e registro operazioni in tempo reale:
+
+![Interfaccia principale di Fatturalo](docs/screenshots/interfaccia-principale.png)
+
+### Anteprima fattura convertita
+Visualizzazione strutturata di tutti i dati FatturaPA prima del salvataggio in PDF o HTML:
+
+![Anteprima della fattura convertita in Fatturalo](docs/screenshots/anteprima-fattura.png)
+
+### Anteprima report tecnico XML
+Controlli strutturali, metadati SdI, quadratura contabile e riepilogo IVA:
+
+![Anteprima del report tecnico XML di Fatturalo](docs/screenshots/anteprima-report.png)
 
 ---
 
 ## A cosa serve Fatturalo
 
-Le fatture elettroniche ricevute o inviate tramite il Sistema di Interscambio (SdI) sono distribuite in formato XML strutturato (`FatturaElettronica`), spesso racchiuse dentro buste di firma digitale CAdES (`.xml.p7m`), marcature temporali (`.tsd`) o archivi compressi (`.zip`) contenenti centinaia di documenti suddivisi per mese o fornitore.
+Le fatture elettroniche ricevute o inviate tramite il Sistema di Interscambio (SdI) sono distribuite in formato XML strutturato (`FatturaElettronica` FPA12 / FPR12), spesso racchiuse dentro buste di firma digitale CAdES (`.xml.p7m`), marcature temporali (`.tsd`) o archivi compressi (`.zip`) contenenti centinaia di documenti suddivisi per mese o fornitore.
 
 **Fatturalo** nasce per semplificare il lavoro di professionisti, studi contabili, aziende e privati che vogliono:
 
 1. **Leggere subito le fatture** senza dover aprire manualmente i tag XML o installare software proprietari.
 2. **Estrarre automaticamente i contenuti firmati o compressi**, gestendo file `.p7m`, `.tsd` e archivi `.zip` anche annidati su più livelli.
-3. **Generare copie leggibili in HTML o PDF** con tutti i dati fiscali rilevanti (Cedente/Prestatore, Cessionario/Committente, numero e data documento, linee di dettaglio, riepilogo aliquote IVA, totali e modalità di pagamento).
+3. **Generare copie complete e leggibili in HTML o PDF** con tutti i dati fiscali previsti dallo standard FatturaPA: Trasmittente e Codice Destinatario, anagrafiche complete (inclusi `IscrizioneREA` con ufficio, numero REA, capitale sociale, numero soci e stato di liquidazione, `AlboProfessionale`, `StabileOrganizzazione`), `RappresentanteFiscale`, `TerzoIntermediario`, `Art. 73`, causali e riferimenti (`OrdineAcquisto`, `Contratto`, `DDT`, `CUP`, `CIG`), linee di dettaglio complete (codice articolo, `TipoCessionePrestazione`, unità di misura, sconti/maggiorazioni, periodi e `AltriDatiGestionali`), riepilogo IVA (con `SpeseAccessorie`, `Arrotondamento`, esigibilità e riferimenti normativi), casse previdenziali, bollo, ritenute, dati di trasporto/SAL, dettagli completi di pagamento (`IBAN`, `ABI`, `CAB`, `BIC`, beneficiario, istituto e scadenze) ed elenco allegati.
 4. **Ottenere un report tecnico per ogni fattura**, utile per verificare la struttura XML, la quadratura tra imponibili, imposte e totale documento e la presenza di eventuali anomalie o avvisi.
 5. **Elaborare interi lotti in pochi secondi**, mantenendo la struttura delle cartelle di origine negli archivi esportati.
 
@@ -36,8 +54,8 @@ Dall'area operativa puoi importare i file in quattro modi diversi:
 ### 2. Estrazione, validazione e sicurezza
 Per ogni elemento individuato:
 - I file `.p7m` e `.tsd` vengono analizzati client-side tramite parser ASN.1 (DER, BER a lunghezza indefinita e PEM/Base64) per estrarre il payload XML o ZIP originale.
-- Il parser `parseFatturaPA` legge l'XML gestendo eventuali BOM UTF-8, verifica la presenza di `FatturaElettronicaHeader` e `FatturaElettronicaBody`, estrae anagrafiche, righe, riepiloghi IVA e scadenze di pagamento, segnalando eventuali incongruenze contabili nei log.
-- Tutti i valori testuali estratti dagli XML vengono sanitizzati prima del rendering HTML per prevenire attacchi **XSS**, mentre i percorsi relativi vengono normalizzati per evitare path traversal.
+- Il parser `parseFatturaPA` legge l'XML gestendo eventuali BOM UTF-8, verifica la presenza di `FatturaElettronicaHeader` e `FatturaElettronicaBody`, estrae tutti i blocchi informativi e segnala eventuali incongruenze contabili nei log.
+- Tutti i valori testuali estratti dagli XML vengono sanitizzati prima del rendering HTML per prevenire attacchi **XSS**, mentre i percorsi relativi vengono normalizzati per evitare path traversal. Anche la descrizione testuale esterna in `descrizione.txt` supporta tag HTML di formattazione sicuri tramite allowlist controllata.
 - Il pannello **Registro operazioni in tempo reale** traccia ogni file analizzato, eventuali file non supportati ignorati, errori di parsing e percorsi di esportazione, con possibilità di copiare o esportare il log in `.txt`.
 
 ### 3. Anteprima ed esportazione HTML o PDF
@@ -52,5 +70,4 @@ Una volta caricati i documenti nella coda di lavorazione puoi:
 
 ---
 
-
-*Made by Ancucchi*
+*made by Ancucchi*

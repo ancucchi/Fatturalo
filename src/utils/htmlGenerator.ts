@@ -2,17 +2,32 @@
  * Generatore HTML5 autosufficiente e sanitizzato (anti-XSS) per fatture FatturaPA e report tecnici.
  */
 
-import type { FatturaBody, ParsedFattura, SoggettoFiscale } from '../types/fattura';
-import { ESIGIBILITA_IVA_LABELS, REGIME_FISCALE_LABELS } from './fatturaParser';
+import type { FatturaBody, Indirizzo, ParsedFattura, SoggettoFiscale } from '../types/fattura';
+import {
+  ESIGIBILITA_IVA_LABELS,
+  REGIME_FISCALE_LABELS,
+  SOCIO_UNICO_LABELS,
+  SOGGETTO_EMITTENTE_LABELS,
+  STATO_LIQUIDAZIONE_LABELS,
+} from './fatturaParser';
 import { escapeHtml, formatCurrency, formatDateIt, formatDecimal } from './sanitize';
 
-function renderIndirizzoHtml(s: SoggettoFiscale): string {
-  if (!s.sede) return '<span class="muted">Sede non indicata</span>';
-  const via = [s.sede.indirizzo, s.sede.numeroCivico].filter(Boolean).join(' ');
-  const loc = [s.sede.cap, s.sede.comune, s.sede.provincia ? `(${s.sede.provincia})` : '']
+function formatIndirizzoText(ind: Indirizzo | undefined): string {
+  if (!ind) return '';
+  const via = [ind.indirizzo, ind.numeroCivico].filter(Boolean).join(' ');
+  const loc = [ind.cap, ind.comune, ind.provincia ? `(${ind.provincia})` : '', ind.nazione]
     .filter(Boolean)
     .join(' ');
-  const nazione = s.sede.nazione ? ` — ${s.sede.nazione}` : '';
+  return [via, loc].filter(Boolean).join(', ');
+}
+
+function renderIndirizzoHtml(ind: Indirizzo | undefined): string {
+  if (!ind) return '<span class="muted">Sede non indicata</span>';
+  const via = [ind.indirizzo, ind.numeroCivico].filter(Boolean).join(' ');
+  const loc = [ind.cap, ind.comune, ind.provincia ? `(${ind.provincia})` : '']
+    .filter(Boolean)
+    .join(' ');
+  const nazione = ind.nazione ? ` — ${ind.nazione}` : '';
   return `${escapeHtml(via)}<br>${escapeHtml(loc)}${escapeHtml(nazione)}`;
 }
 
@@ -21,19 +36,35 @@ function renderSoggettoHtml(title: string, s: SoggettoFiscale): string {
   const regime = s.regimeFiscale
     ? `${s.regimeFiscale} (${REGIME_FISCALE_LABELS[s.regimeFiscale] || 'Altro'})`
     : '';
+  const reaCode = [s.reaUfficio, s.reaNumero].filter(Boolean).join('-');
+  const socioLabel = s.reaSocioUnico
+    ? `${s.reaSocioUnico} (${SOCIO_UNICO_LABELS[s.reaSocioUnico] || s.reaSocioUnico})`
+    : '';
+  const liqLabel = s.reaStatoLiquidazione
+    ? `${s.reaStatoLiquidazione} (${STATO_LIQUIDAZIONE_LABELS[s.reaStatoLiquidazione] || s.reaStatoLiquidazione})`
+    : '';
 
   return `
     <section class="party-box">
       <h2>${escapeHtml(title)}</h2>
-      <p class="party-name">${escapeHtml(s.denominazione)}</p>
+      <p class="party-name">${escapeHtml(s.titolo ? `${s.titolo} ${s.denominazione}` : s.denominazione)}</p>
       <dl class="kv-list">
         ${piva ? `<div><dt>Partita IVA</dt><dd class="mono">${escapeHtml(piva)}</dd></div>` : ''}
         ${s.codiceFiscale ? `<div><dt>Codice Fiscale</dt><dd class="mono">${escapeHtml(s.codiceFiscale)}</dd></div>` : ''}
+        ${s.codEori ? `<div><dt>Cod. EORI</dt><dd class="mono">${escapeHtml(s.codEori)}</dd></div>` : ''}
         ${regime ? `<div><dt>Regime Fiscale</dt><dd>${escapeHtml(regime)}</dd></div>` : ''}
-        <div><dt>Sede</dt><dd>${renderIndirizzoHtml(s)}</dd></div>
-        ${s.reaUfficio || s.reaNumero ? `<div><dt>Iscrizione REA</dt><dd>${escapeHtml([s.reaUfficio, s.reaNumero].filter(Boolean).join(' - '))}</dd></div>` : ''}
+        ${s.alboProfessionale ? `<div><dt>Albo Prof.</dt><dd>${escapeHtml(s.alboProfessionale)}</dd></div>` : ''}
+        <div><dt>Sede</dt><dd>${renderIndirizzoHtml(s.sede)}</dd></div>
+        ${s.stabileOrganizzazione ? `<div><dt>Stabile Org.</dt><dd>${renderIndirizzoHtml(s.stabileOrganizzazione)}</dd></div>` : ''}
+        ${reaCode ? `<div><dt>Iscrizione REA</dt><dd class="mono">${escapeHtml(reaCode)}</dd></div>` : ''}
+        ${s.reaCapitaleSociale !== undefined ? `<div><dt>Capitale Sociale</dt><dd class="mono">${escapeHtml(formatDecimal(s.reaCapitaleSociale, 2, 2))}</dd></div>` : ''}
+        ${socioLabel ? `<div><dt>Numero soci</dt><dd>${escapeHtml(socioLabel)}</dd></div>` : ''}
+        ${liqLabel ? `<div><dt>Stato liquidazione</dt><dd>${escapeHtml(liqLabel)}</dd></div>` : ''}
         ${s.telefono ? `<div><dt>Telefono</dt><dd>${escapeHtml(s.telefono)}</dd></div>` : ''}
+        ${s.fax ? `<div><dt>Fax</dt><dd>${escapeHtml(s.fax)}</dd></div>` : ''}
         ${s.email ? `<div><dt>Email</dt><dd>${escapeHtml(s.email)}</dd></div>` : ''}
+        ${s.riferimentoAmministrazione ? `<div><dt>Rif. Amm.</dt><dd>${escapeHtml(s.riferimentoAmministrazione)}</dd></div>` : ''}
+        ${s.rappresentanteFiscale ? `<div><dt>Rappr. Fiscale</dt><dd>${escapeHtml(s.rappresentanteFiscale.denominazione)}${s.rappresentanteFiscale.idCodice ? ` (${escapeHtml(`${s.rappresentanteFiscale.idPaese ?? ''}${s.rappresentanteFiscale.idCodice}`)})` : ''}</dd></div>` : ''}
       </dl>
     </section>
   `;
@@ -50,21 +81,23 @@ function renderBodyHtml(body: FatturaBody, index: number, totalBodies: number): 
             (l) => `
           <tr>
             <td class="num">${escapeHtml(l.numeroLinea)}</td>
+            <td class="mono">${l.codiceArticolo ? escapeHtml(l.codiceArticolo) : '—'}</td>
             <td>
-              <div class="desc-main">${escapeHtml(l.descrizione)}</div>
-              ${l.codiceArticolo ? `<div class="desc-sub">Codice: ${escapeHtml(l.codiceArticolo)}</div>` : ''}
+              <div class="desc-main">${escapeHtml(l.descrizione)}${l.tipoCessionePrestazione ? ` <span class="mono">(${escapeHtml(l.tipoCessionePrestazione)})</span>` : ''}</div>
               ${l.dataInizioPeriodo || l.dataFinePeriodo ? `<div class="desc-sub">Periodo: ${escapeHtml(formatDateIt(l.dataInizioPeriodo))} – ${escapeHtml(formatDateIt(l.dataFinePeriodo))}</div>` : ''}
-              ${l.scontoMaggiorazioneText ? `<div class="desc-sub">${escapeHtml(l.scontoMaggiorazioneText)}</div>` : ''}
               ${l.riferimentoAmministrazione ? `<div class="desc-sub">Rif. Amm.: ${escapeHtml(l.riferimentoAmministrazione)}</div>` : ''}
+              ${l.altriDatiGestionali && l.altriDatiGestionali.length > 0 ? `<div class="desc-sub">${l.altriDatiGestionali.map((adg) => escapeHtml(adg)).join(' · ')}</div>` : ''}
             </td>
-            <td class="num">${l.quantita !== undefined ? `${escapeHtml(formatDecimal(l.quantita, 0, 4))}${l.unitaMisura ? ` ${escapeHtml(l.unitaMisura)}` : ''}` : '—'}</td>
+            <td class="num">${l.quantita !== undefined ? escapeHtml(formatDecimal(l.quantita, 2, 4)) : '—'}</td>
+            <td class="mono">${l.unitaMisura ? escapeHtml(l.unitaMisura) : '—'}</td>
             <td class="num">${escapeHtml(formatDecimal(l.prezzoUnitario, 2, 6))}</td>
+            <td class="num">${l.scontoMaggiorazioneText ? escapeHtml(l.scontoMaggiorazioneText) : '—'}</td>
             <td class="num">${escapeHtml(formatDecimal(l.aliquotaIVA, 2, 2))}%${l.natura ? ` (${escapeHtml(l.natura)})` : ''}</td>
             <td class="num strong">${escapeHtml(formatCurrency(l.prezzoTotale, divisa))}</td>
           </tr>`
           )
           .join('')
-      : '<tr><td colspan="6" class="empty-cell">Nessuna riga di dettaglio presente.</td></tr>';
+      : '<tr><td colspan="9" class="empty-cell">Nessuna riga di dettaglio presente.</td></tr>';
 
   const ivaRows =
     body.riepilogoIVA.length > 0
@@ -74,6 +107,8 @@ function renderBodyHtml(body: FatturaBody, index: number, totalBodies: number): 
           <tr>
             <td class="num">${escapeHtml(formatDecimal(r.aliquotaIVA, 2, 2))}%</td>
             <td>${r.natura ? escapeHtml(r.natura) : '—'}</td>
+            <td class="num">${r.speseAccessorie !== undefined ? escapeHtml(formatCurrency(r.speseAccessorie, divisa)) : '—'}</td>
+            <td class="num">${r.arrotondamento !== undefined ? escapeHtml(formatCurrency(r.arrotondamento, divisa)) : '—'}</td>
             <td>${r.esigibilitaIVA ? escapeHtml(`${r.esigibilitaIVA} - ${ESIGIBILITA_IVA_LABELS[r.esigibilitaIVA] || ''}`) : '—'}</td>
             <td>${r.riferimentoNormativo ? escapeHtml(r.riferimentoNormativo) : '—'}</td>
             <td class="num">${escapeHtml(formatCurrency(r.imponibileImporto, divisa))}</td>
@@ -81,7 +116,7 @@ function renderBodyHtml(body: FatturaBody, index: number, totalBodies: number): 
           </tr>`
           )
           .join('')
-      : '<tr><td colspan="6" class="empty-cell">Nessun riepilogo IVA presente.</td></tr>';
+      : '<tr><td colspan="8" class="empty-cell">Nessun riepilogo IVA presente.</td></tr>';
 
   const pagamentiHtml =
     body.pagamenti.length > 0
@@ -92,22 +127,47 @@ function renderBodyHtml(body: FatturaBody, index: number, totalBodies: number): 
           <thead>
             <tr>
               <th>Modalità</th>
-              <th>Scadenza</th>
-              <th>Istituto / IBAN</th>
+              <th>Beneficiario</th>
+              <th>Istituto / Coordinate</th>
+              <th class="num">Scadenza</th>
               <th class="num">Importo</th>
             </tr>
           </thead>
           <tbody>
             ${body.pagamenti
-              .map(
-                (p) => `
+              .map((p) => {
+                const coordParts = [
+                  p.istitutoFinanziario,
+                  p.iban ? `IBAN: ${p.iban}` : '',
+                  p.abi ? `ABI: ${p.abi}` : '',
+                  p.cab ? `CAB: ${p.cab}` : '',
+                  p.bic ? `BIC: ${p.bic}` : '',
+                  p.codUfficioPostale ? `Uff. Postale: ${p.codUfficioPostale}` : '',
+                  p.quietanzante ? `Quietanzante: ${p.quietanzante}` : '',
+                ].filter(Boolean);
+                const scadenzaParts = [
+                  p.dataScadenzaPagamento ? formatDateIt(p.dataScadenzaPagamento) : '',
+                  p.giorniTerminiPagamento ? `${p.giorniTerminiPagamento} gg` : '',
+                  p.dataRiferimentoTermini ? `da ${formatDateIt(p.dataRiferimentoTermini)}` : '',
+                ].filter(Boolean);
+                const extraImp = [
+                  p.scontoPagamentoAnticipato !== undefined
+                    ? `Sconto ant.: ${formatCurrency(p.scontoPagamentoAnticipato, divisa)}`
+                    : '',
+                  p.penalitaPagamentiRitardati !== undefined
+                    ? `Penale rit.: ${formatCurrency(p.penalitaPagamentiRitardati, divisa)}`
+                    : '',
+                ].filter(Boolean);
+
+                return `
               <tr>
                 <td>${escapeHtml(p.modalitaPagamento)} — ${escapeHtml(p.modalitaPagamentoLabel)}</td>
-                <td class="num">${escapeHtml(formatDateIt(p.dataScadenzaPagamento))}</td>
-                <td class="mono">${escapeHtml([p.istitutoFinanziario, p.iban ? `IBAN: ${p.iban}` : '', p.bic ? `BIC: ${p.bic}` : ''].filter(Boolean).join(' · ') || '—')}</td>
-                <td class="num strong">${escapeHtml(formatCurrency(p.importoPagamento, divisa))}</td>
-              </tr>`
-              )
+                <td>${p.beneficiario ? escapeHtml(p.beneficiario) : '—'}</td>
+                <td class="mono">${escapeHtml(coordParts.join(' · ') || '—')}</td>
+                <td class="num">${escapeHtml(scadenzaParts.join(' · ') || '—')}</td>
+                <td class="num strong">${escapeHtml(formatCurrency(p.importoPagamento, divisa))}${extraImp.length > 0 ? `<div class="desc-sub">${escapeHtml(extraImp.join(' · '))}</div>` : ''}</td>
+              </tr>`;
+              })
               .join('')}
           </tbody>
         </table>
@@ -129,7 +189,7 @@ function renderBodyHtml(body: FatturaBody, index: number, totalBodies: number): 
       ? body.datiRitenuta
           .map(
             (r) =>
-              `<div class="total-row"><span>Ritenuta d’acconto (${escapeHtml(r.tipoRitenuta)} ${escapeHtml(formatDecimal(r.aliquotaRitenuta, 2, 2))}%)</span><span class="num">- ${escapeHtml(formatCurrency(r.importoRitenuta, divisa))}</span></div>`
+              `<div class="total-row"><span>Ritenuta d’acconto (${escapeHtml(r.tipoRitenuta)} ${escapeHtml(formatDecimal(r.aliquotaRitenuta, 2, 2))}%${r.causalePagamento ? ` · ${escapeHtml(r.causalePagamento)}` : ''})</span><span class="num">- ${escapeHtml(formatCurrency(r.importoRitenuta, divisa))}</span></div>`
           )
           .join('')
       : '';
@@ -137,6 +197,11 @@ function renderBodyHtml(body: FatturaBody, index: number, totalBodies: number): 
   const bolloHtml = body.datiBollo
     ? `<div class="total-row"><span>Imposta di bollo virtuale</span><span class="num">${escapeHtml(formatCurrency(body.datiBollo.importoBollo, divisa))}</span></div>`
     : '';
+
+  const scontoDocHtml =
+    body.scontoMaggiorazioneDocumentoText || body.scontoMaggiorazioneDocumentoImporto !== undefined
+      ? `<div class="total-row"><span>Sconto/Maggiorazione (${escapeHtml(body.scontoMaggiorazioneDocumentoText || 'Doc.')})</span><span class="num">${body.scontoMaggiorazioneDocumentoImporto !== undefined ? escapeHtml(formatCurrency(body.scontoMaggiorazioneDocumentoImporto, divisa)) : '—'}</span></div>`
+      : '';
 
   const causaliHtml =
     body.causali.length > 0
@@ -146,14 +211,54 @@ function renderBodyHtml(body: FatturaBody, index: number, totalBodies: number): 
   const collegatiHtml =
     body.documentiCollegati.length > 0
       ? `<div class="note-block"><strong>Riferimenti:</strong> ${body.documentiCollegati
-          .map((d) => `${escapeHtml(d.tipo)} n. ${escapeHtml(d.idDocumento)}${d.data ? ` del ${escapeHtml(formatDateIt(d.data))}` : ''}`)
+          .map((d) => {
+            const extra = [
+              d.data ? `del ${formatDateIt(d.data)}` : '',
+              d.numItem ? `Voce ${d.numItem}` : '',
+              d.codiceCommessaConvenzione ? `Commessa ${d.codiceCommessaConvenzione}` : '',
+              d.codiceCUP ? `CUP ${d.codiceCUP}` : '',
+              d.codiceCIG ? `CIG ${d.codiceCIG}` : '',
+            ].filter(Boolean);
+            return `${escapeHtml(d.tipo)} n. ${escapeHtml(d.idDocumento)}${extra.length > 0 ? ` (${escapeHtml(extra.join(', '))})` : ''}`;
+          })
           .join(' · ')}</div>`
       : '';
+
+  const salHtml =
+    body.datiSal && body.datiSal.length > 0
+      ? `<div class="note-block"><strong>Stato Avanzamento Lavori (SAL):</strong> Fasi ${body.datiSal.map((s) => escapeHtml(s)).join(', ')}</div>`
+      : '';
+
+  const fattPrincHtml = body.fatturaPrincipale
+    ? `<div class="note-block"><strong>Fattura Principale:</strong> n. ${escapeHtml(body.fatturaPrincipale.numero)}${body.fatturaPrincipale.data ? ` del ${escapeHtml(formatDateIt(body.fatturaPrincipale.data))}` : ''}</div>`
+    : '';
+
+  let trasportoHtml = '';
+  if (body.datiTrasporto) {
+    const dt = body.datiTrasporto;
+    const tParts = [
+      dt.vettoreDenominazione ? `Vettore: ${dt.vettoreDenominazione}${dt.vettoreIdFiscale ? ` (${dt.vettoreIdFiscale})` : ''}` : '',
+      dt.mezzoTrasporto ? `Mezzo: ${dt.mezzoTrasporto}` : '',
+      dt.causaleTrasporto ? `Causale: ${dt.causaleTrasporto}` : '',
+      dt.numeroColli ? `Colli: ${dt.numeroColli}` : '',
+      dt.descrizione ? `Aspetto: ${dt.descrizione}` : '',
+      dt.pesoLordo !== undefined ? `Peso lordo: ${formatDecimal(dt.pesoLordo, 2, 3)}${dt.unitaMisuraPeso ? ` ${dt.unitaMisuraPeso}` : ''}` : '',
+      dt.pesoNetto !== undefined ? `Peso netto: ${formatDecimal(dt.pesoNetto, 2, 3)}${dt.unitaMisuraPeso ? ` ${dt.unitaMisuraPeso}` : ''}` : '',
+      dt.dataInizioTrasporto ? `Inizio trasporto: ${formatDateIt(dt.dataInizioTrasporto)}` : '',
+      dt.dataOraRitiro ? `Ritiro: ${dt.dataOraRitiro}` : '',
+      dt.dataOraConsegna ? `Consegna: ${dt.dataOraConsegna}` : '',
+      dt.tipoResa ? `Resa: ${dt.tipoResa}` : '',
+      dt.indirizzoResa ? `Indirizzo resa: ${formatIndirizzoText(dt.indirizzoResa)}` : '',
+    ].filter(Boolean);
+    if (tParts.length > 0) {
+      trasportoHtml = `<div class="note-block"><strong>Dati Trasporto:</strong> ${escapeHtml(tParts.join(' · '))}</div>`;
+    }
+  }
 
   const allegatiHtml =
     body.allegati.length > 0
       ? `<div class="note-block"><strong>Allegati dichiarati nell’XML:</strong> ${body.allegati
-          .map((a) => `${escapeHtml(a.nomeAttachment)}${a.formatoAttachment ? ` (${escapeHtml(a.formatoAttachment)})` : ''}`)
+          .map((a) => `${escapeHtml(a.nomeAttachment)}${a.formatoAttachment ? ` (${escapeHtml(a.formatoAttachment)})` : ''}${a.descrizioneAttachment ? ` — ${escapeHtml(a.descrizioneAttachment)}` : ''}`)
           .join(', ')}</div>`
       : '';
 
@@ -162,6 +267,7 @@ function renderBodyHtml(body: FatturaBody, index: number, totalBodies: number): 
       ${totalBodies > 1 ? `<div class="lot-heading">Documento #${index + 1} di ${totalBodies}</div>` : ''}
       <section class="doc-meta-bar">
         <div><span class="label">Tipo Documento</span><strong>${escapeHtml(body.tipoDocumento)} — ${escapeHtml(body.tipoDocumentoLabel)}</strong></div>
+        <div><span class="label">Art. 73</span><strong class="mono">${escapeHtml(body.art73 || '—')}</strong></div>
         <div><span class="label">Numero</span><strong class="mono">${escapeHtml(body.numero || '—')}</strong></div>
         <div><span class="label">Data</span><strong class="num">${escapeHtml(formatDateIt(body.data))}</strong></div>
         <div><span class="label">Divisa</span><strong class="mono">${escapeHtml(divisa)}</strong></div>
@@ -169,18 +275,24 @@ function renderBodyHtml(body: FatturaBody, index: number, totalBodies: number): 
 
       ${causaliHtml}
       ${collegatiHtml}
+      ${salHtml}
+      ${fattPrincHtml}
+      ${trasportoHtml}
 
       <section class="section">
         <h3>Linee di Dettaglio</h3>
         <table class="data-table">
           <thead>
             <tr>
-              <th class="num" style="width: 48px;">N.</th>
+              <th class="num" style="width: 38px;">N.</th>
+              <th style="width: 82px;">Cod.</th>
               <th>Descrizione</th>
-              <th class="num" style="width: 110px;">Quantità</th>
-              <th class="num" style="width: 115px;">Prezzo Unit.</th>
-              <th class="num" style="width: 95px;">IVA</th>
-              <th class="num" style="width: 125px;">Importo</th>
+              <th class="num" style="width: 72px;">Q.tà</th>
+              <th style="width: 52px;">UM</th>
+              <th class="num" style="width: 92px;">Prezzo Unit.</th>
+              <th class="num" style="width: 72px;">Sc.</th>
+              <th class="num" style="width: 74px;">IVA</th>
+              <th class="num" style="width: 105px;">Importo</th>
             </tr>
           </thead>
           <tbody>${linesRows}</tbody>
@@ -194,6 +306,8 @@ function renderBodyHtml(body: FatturaBody, index: number, totalBodies: number): 
             <tr>
               <th class="num">Aliquota</th>
               <th>Natura</th>
+              <th class="num">Spese Acc.</th>
+              <th class="num">Arr.</th>
               <th>Esigibilità</th>
               <th>Riferimento Normativo</th>
               <th class="num">Imponibile</th>
@@ -210,9 +324,10 @@ function renderBodyHtml(body: FatturaBody, index: number, totalBodies: number): 
           <div class="total-row"><span>Totale Imposta (IVA)</span><span class="num">${escapeHtml(formatCurrency(body.sommaImposte, divisa))}</span></div>
           ${cassaHtml}
           ${bolloHtml}
-          ${body.arrotondamento ? `<div class="total-row"><span>Arrotondamento</span><span class="num">${escapeHtml(formatCurrency(body.arrotondamento, divisa))}</span></div>` : ''}
+          ${scontoDocHtml}
+          ${body.arrotondamento !== undefined ? `<div class="total-row"><span>Arrotondamento</span><span class="num">${escapeHtml(formatCurrency(body.arrotondamento, divisa))}</span></div>` : ''}
           ${ritenutaHtml}
-          <div class="total-row grand-total"><span>Totale Documento</span><span class="num">${escapeHtml(formatCurrency(totaleDocumento, divisa))}</span></div>
+          <div class="total-row grand-total"><span>Totale Documento (${escapeHtml(divisa)})</span><span class="num">${escapeHtml(formatCurrency(totaleDocumento, divisa))}</span></div>
         </div>
       </section>
 
@@ -230,6 +345,33 @@ export function generateInvoiceHtml(fattura: ParsedFattura, sourceFileName: stri
   const docTitle = firstBody
     ? `${firstBody.tipoDocumentoLabel} ${firstBody.numero} - ${fattura.cedente.denominazione}`
     : `Fattura ${sourceFileName}`;
+  const trasmittente = [fattura.datiTrasmissione.idPaese, fattura.datiTrasmissione.idCodice]
+    .filter(Boolean)
+    .join('');
+
+  const extraHeaderNotes: string[] = [];
+  if (fattura.rappresentanteFiscale) {
+    const rfId = [fattura.rappresentanteFiscale.idPaese, fattura.rappresentanteFiscale.idCodice]
+      .filter(Boolean)
+      .join('');
+    extraHeaderNotes.push(
+      `<strong>Rappresentante Fiscale:</strong> ${escapeHtml(fattura.rappresentanteFiscale.denominazione)}${rfId ? ` (${escapeHtml(rfId)})` : ''}`
+    );
+  }
+  if (fattura.terzoIntermediario) {
+    const tiId = [fattura.terzoIntermediario.idPaese, fattura.terzoIntermediario.idCodice]
+      .filter(Boolean)
+      .join('');
+    extraHeaderNotes.push(
+      `<strong>Terzo Intermediario:</strong> ${escapeHtml(fattura.terzoIntermediario.denominazione)}${tiId ? ` (${escapeHtml(tiId)})` : ''}`
+    );
+  }
+  if (fattura.soggettoEmittente) {
+    const label = SOGGETTO_EMITTENTE_LABELS[fattura.soggettoEmittente] || fattura.soggettoEmittente;
+    extraHeaderNotes.push(
+      `<strong>Soggetto Emittente:</strong> ${escapeHtml(fattura.soggettoEmittente)} (${escapeHtml(label)})`
+    );
+  }
 
   return `<!DOCTYPE html>
 <html lang="it">
@@ -305,11 +447,11 @@ export function generateInvoiceHtml(fattura: ParsedFattura, sourceFileName: stri
     .kv-list {
       margin: 0;
       display: grid;
-      gap: 6px;
+      gap: 5px;
     }
     .kv-list div {
       display: grid;
-      grid-template-columns: 115px 1fr;
+      grid-template-columns: 122px 1fr;
       gap: 8px;
     }
     .kv-list dt {
@@ -322,7 +464,7 @@ export function generateInvoiceHtml(fattura: ParsedFattura, sourceFileName: stri
     }
     .doc-meta-bar {
       display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
+      grid-template-columns: 2fr 0.7fr 1.1fr 1fr 0.7fr;
       gap: 12px;
       padding: 14px 16px;
       background: #f8faf8;
@@ -351,12 +493,12 @@ export function generateInvoiceHtml(fattura: ParsedFattura, sourceFileName: stri
     .data-table {
       width: 100%;
       border-collapse: collapse;
-      font-size: 12.5px;
+      font-size: 12px;
     }
     .data-table th,
     .data-table td {
       border: 1px solid #d4d4d4;
-      padding: 8px 10px;
+      padding: 7px 8px;
       text-align: left;
       vertical-align: top;
     }
@@ -392,7 +534,7 @@ export function generateInvoiceHtml(fattura: ParsedFattura, sourceFileName: stri
     }
     .totals-box {
       width: 100%;
-      max-width: 380px;
+      max-width: 400px;
       border: 1px solid #d4d4d4;
       padding: 14px 16px;
       background: #fafafa;
@@ -423,6 +565,8 @@ export function generateInvoiceHtml(fattura: ParsedFattura, sourceFileName: stri
       border-top: 1px solid #e5e5e5;
       display: flex;
       justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
       font-size: 11px;
       color: #525252;
     }
@@ -438,11 +582,12 @@ export function generateInvoiceHtml(fattura: ParsedFattura, sourceFileName: stri
     <header class="doc-header">
       <div>
         <h1>Fattura Elettronica (${escapeHtml(fattura.versione)})</h1>
-        <p class="sub">File sorgente: <span class="mono">${escapeHtml(sourceFileName)}</span> · Codice Destinatario: <span class="mono">${escapeHtml(fattura.datiTrasmissione.codiceDestinatario || '—')}</span></p>
+        <p class="sub">File sorgente: <span class="mono">${escapeHtml(sourceFileName)}</span> · Trasmittente: <span class="mono">${escapeHtml(trasmittente || '—')}</span> · Codice Destinatario: <span class="mono">${escapeHtml(fattura.datiTrasmissione.codiceDestinatario || '—')}</span></p>
       </div>
       <div class="sub" style="text-align:right;">
         <div>Progressivo invio: <span class="mono">${escapeHtml(fattura.datiTrasmissione.progressivoInvio || '—')}</span></div>
         ${fattura.datiTrasmissione.pecDestinatario ? `<div>PEC: ${escapeHtml(fattura.datiTrasmissione.pecDestinatario)}</div>` : ''}
+        ${fattura.datiTrasmissione.emailTrasmittente || fattura.datiTrasmissione.telefonoTrasmittente ? `<div>Contatti trasm.: ${escapeHtml([fattura.datiTrasmissione.telefonoTrasmittente, fattura.datiTrasmissione.emailTrasmittente].filter(Boolean).join(' · '))}</div>` : ''}
       </div>
     </header>
 
@@ -451,10 +596,12 @@ export function generateInvoiceHtml(fattura: ParsedFattura, sourceFileName: stri
       ${renderSoggettoHtml('Cessionario / Committente', fattura.cessionario)}
     </section>
 
+    ${extraHeaderNotes.length > 0 ? `<div class="note-block">${extraHeaderNotes.join(' · ')}</div>` : ''}
+
     ${fattura.bodies.map((b, i) => renderBodyHtml(b, i, fattura.bodies.length)).join('')}
 
     <footer class="doc-footer">
-      <span>Generato localmente con Fatturalo (elaborazione client-side)</span>
+      <span>Trasmittente: ${escapeHtml(trasmittente || '—')} · Progressivo: ${escapeHtml(fattura.datiTrasmissione.progressivoInvio || '—')} · Formato: ${escapeHtml(fattura.versione)}</span>
       <span style="font-style:italic;color:#004d00;">made by Ancucchi</span>
     </footer>
   </main>

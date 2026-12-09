@@ -303,3 +303,142 @@ test('parseSafeHtmlDescription elabora br, b, i, link sicuri e blocca script/XSS
     children: [{ type: 'text', text: 'NoJS' }],
   });
 });
+
+test('parseFatturaPA, HTML e PDF includono REA completo, SpeseAccessorie, TipoCessionePrestazione (AC), Trasmittente e Art.73', () => {
+  const xmlCompleta = `<?xml version="1.0" encoding="UTF-8"?>
+<ns2:FatturaElettronica versione="FPR12" xmlns:ns2="http://ivaservizi.agenziaentrate.gov.it/docs/xsd/fatture/v1.2">
+  <FatturaElettronicaHeader>
+    <DatiTrasmissione>
+      <IdTrasmittente><IdPaese>IT</IdPaese><IdCodice>00519590954</IdCodice></IdTrasmittente>
+      <ProgressivoInvio>7105</ProgressivoInvio>
+      <FormatoTrasmissione>FPR12</FormatoTrasmissione>
+      <CodiceDestinatario>0000000</CodiceDestinatario>
+    </DatiTrasmissione>
+    <CedentePrestatore>
+      <DatiAnagrafici>
+        <IdFiscaleIVA><IdPaese>IT</IdPaese><IdCodice>00519590954</IdCodice></IdFiscaleIVA>
+        <CodiceFiscale>00519590954</CodiceFiscale>
+        <Anagrafica><Denominazione>GROSSI S.A.S.</Denominazione></Anagrafica>
+        <RegimeFiscale>RF01</RegimeFiscale>
+      </DatiAnagrafici>
+      <Sede><Indirizzo>VICO BRUXELLES SN</Indirizzo><CAP>09170</CAP><Comune>ORISTANO</Comune><Provincia>OR</Provincia><Nazione>IT</Nazione></Sede>
+      <IscrizioneREA>
+        <Ufficio>OR</Ufficio>
+        <NumeroREA>00519590954</NumeroREA>
+        <CapitaleSociale>10500.00</CapitaleSociale>
+        <SocioUnico>SM</SocioUnico>
+        <StatoLiquidazione>LN</StatoLiquidazione>
+      </IscrizioneREA>
+    </CedentePrestatore>
+    <CessionarioCommittente>
+      <DatiAnagrafici>
+        <IdFiscaleIVA><IdPaese>IT</IdPaese><IdCodice>01481400917</IdCodice></IdFiscaleIVA>
+        <CodiceFiscale>01481400917</CodiceFiscale>
+        <Anagrafica><Denominazione>SAR.GE.AL. SRL</Denominazione></Anagrafica>
+      </DatiAnagrafici>
+      <Sede><Indirizzo>LOC. MUTRUCONE SNC</Indirizzo><CAP>08028</CAP><Comune>OROSEI</Comune><Provincia>NU</Provincia><Nazione>IT</Nazione></Sede>
+    </CessionarioCommittente>
+  </FatturaElettronicaHeader>
+  <FatturaElettronicaBody>
+    <DatiGenerali>
+      <DatiGeneraliDocumento>
+        <TipoDocumento>TD01</TipoDocumento>
+        <Divisa>EUR</Divisa>
+        <Data>2019-09-10</Data>
+        <Numero>4624</Numero>
+        <Art73>SI</Art73>
+        <ImportoTotaleDocumento>357.70</ImportoTotaleDocumento>
+        <Causale>VENDITA INGROSSO</Causale>
+      </DatiGeneraliDocumento>
+      <DatiDDT><NumeroDDT>DDT-99</NumeroDDT><DataDDT>2019-09-09</DataDDT></DatiDDT>
+    </DatiGenerali>
+    <DatiBeniServizi>
+      <DettaglioLinee>
+        <NumeroLinea>1</NumeroLinea>
+        <CodiceArticolo><CodiceTipo>INT</CodiceTipo><CodiceValore>ALG10</CodiceValore></CodiceArticolo>
+        <Descrizione>ALGHICIDA 10KG</Descrizione>
+        <Quantita>2.00</Quantita>
+        <UnitaMisura>TAN</UnitaMisura>
+        <PrezzoUnitario>143.60</PrezzoUnitario>
+        <PrezzoTotale>287.20</PrezzoTotale>
+        <AliquotaIVA>22.00</AliquotaIVA>
+      </DettaglioLinee>
+      <DettaglioLinee>
+        <NumeroLinea>2</NumeroLinea>
+        <TipoCessionePrestazione>AC</TipoCessionePrestazione>
+        <Descrizione>SPESE DI TRASPORTO</Descrizione>
+        <Quantita>1.00</Quantita>
+        <PrezzoUnitario>6.00</PrezzoUnitario>
+        <PrezzoTotale>6.00</PrezzoTotale>
+        <AliquotaIVA>22.00</AliquotaIVA>
+      </DettaglioLinee>
+      <DatiRiepilogo>
+        <AliquotaIVA>22.00</AliquotaIVA>
+        <SpeseAccessorie>6.00</SpeseAccessorie>
+        <ImponibileImporto>293.20</ImponibileImporto>
+        <Imposta>64.50</Imposta>
+        <EsigibilitaIVA>I</EsigibilitaIVA>
+      </DatiRiepilogo>
+    </DatiBeniServizi>
+    <DatiPagamento>
+      <CondizioniPagamento>TP01</CondizioniPagamento>
+      <DettaglioPagamento>
+        <Beneficiario>GROSSI S.A.S.</Beneficiario>
+        <ModalitaPagamento>MP05</ModalitaPagamento>
+        <DataScadenzaPagamento>2019-10-10</DataScadenzaPagamento>
+        <ImportoPagamento>357.70</ImportoPagamento>
+        <IstitutoFinanziario>Banca Test</IstitutoFinanziario>
+        <ABI>01015</ABI>
+        <CAB>17400</CAB>
+      </DettaglioPagamento>
+    </DatiPagamento>
+  </FatturaElettronicaBody>
+</ns2:FatturaElettronica>`;
+
+  const parsed = parseFatturaPA(xmlCompleta);
+  assert.equal(parsed.cedente.reaUfficio, 'OR');
+  assert.equal(parsed.cedente.reaNumero, '00519590954');
+  assert.equal(parsed.cedente.reaCapitaleSociale, 10500);
+  assert.equal(parsed.cedente.reaSocioUnico, 'SM');
+  assert.equal(parsed.cedente.reaStatoLiquidazione, 'LN');
+  assert.equal(parsed.bodies[0].art73, 'SI');
+  assert.equal(parsed.bodies[0].linee[1].tipoCessionePrestazione, 'AC');
+  assert.equal(parsed.bodies[0].riepilogoIVA[0].speseAccessorie, 6);
+
+  const html = generateInvoiceHtml(parsed, 'IT00519590954_07105.xml');
+  for (const expected of [
+    'OR-00519590954',
+    '10.500,00',
+    'SM (più soci)',
+    'LN (non in liquidazione)',
+    'IT00519590954',
+    'Art. 73',
+    'SPESE DI TRASPORTO',
+    '(AC)',
+    'TAN',
+    'Spese Acc.',
+    '6,00',
+    'DDT-99',
+    'Banca Test',
+    'ABI: 01015',
+  ]) {
+    assert.equal(html.includes(expected), true, `HTML mancante campo: ${expected}`);
+  }
+
+  const pdfBytes = generateInvoicePdfBytes(parsed, 'IT00519590954_07105.xml');
+  assert.equal(new TextDecoder().decode(pdfBytes.subarray(0, 5)), '%PDF-');
+  const pdfRawText = new TextDecoder('latin1').decode(pdfBytes);
+  for (const expected of [
+    'OR-00519590954',
+    '10.500,00',
+    'SPESE DI TRASPORTO \\(AC\\)',
+    'Spese Acc.',
+    '6,00',
+    'DDT-99',
+    'Istituto: Banca',
+    'ABI: 01015',
+    'CAB: 17400',
+  ]) {
+    assert.equal(pdfRawText.includes(expected), true, `PDF mancante campo: ${expected}`);
+  }
+});

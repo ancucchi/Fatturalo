@@ -1,0 +1,125 @@
+<?xml version="1.0"  encoding="UTF-8" standalone="yes"?>
+<ns2:FatturaElettronica versione="FPR12" xmlns:ns2="http://ivaservizi.agenziaentrate.gov.it/docs/xsd/fatture/v1.2">
+<FatturaElettronicaHeader>
+<DatiTrasmissione>
+<IdTrasmittente>
+<IdPaese>IT</IdPaese>
+<IdCodice>00519590954</IdCodice>
+</IdTrasmittente>
+<ProgressivoInvio>7105</ProgressivoInvio>
+<FormatoTrasmissione>FPR12</FormatoTrasmissione>
+<CodiceDestinatario>0000000</CodiceDestinatario>
+</DatiTrasmissione>
+<CedentePrestatore>
+<DatiAnagrafici>
+<IdFiscaleIVA>
+<IdPaese>IT</IdPaese>
+<IdCodice>00519590954</IdCodice>
+</IdFiscaleIVA>
+<CodiceFiscale>00519590954</CodiceFiscale>
+<Anagrafica>
+<Denominazione>GROSSI S.A.S.</Denominazione>
+</Anagrafica>
+<RegimeFiscale>RF01</RegimeFiscale>
+</DatiAnagrafici>
+<Sede>
+<Indirizzo>VICO BRUXELLES SN - Z.I. NORD</Indirizzo>
+<CAP>09170</CAP>
+<Comune>ORISTANO</Comune>
+<Provincia>OR</Provincia>
+<Nazione>IT</Nazione>
+</Sede>
+<IscrizioneREA>
+<Ufficio>OR</Ufficio>
+<NumeroREA>00519590954</NumeroREA>
+<CapitaleSociale>10500.00</CapitaleSociale>
+<SocioUnico>SM</SocioUnico>
+<StatoLiquidazione>LN</StatoLiquidazione>
+</IscrizioneREA>
+</CedentePrestatore>
+<CessionarioCommittente>
+<DatiAnagrafici>
+<IdFiscaleIVA>
+<IdPaese>IT</IdPaese>
+<IdCodice>01481400917</IdCodice>
+</IdFiscaleIVA>
+<CodiceFiscale>01481400917</CodiceFiscale>
+<Anagrafica>
+<Denominazione>SAR.GE.AL. SRL</Denominazione>
+</Anagrafica>
+</DatiAnagrafici>
+<Sede>
+<Indirizzo>LOC. MUTRUCONE SNC</Indirizzo>
+<CAP>08028</CAP>
+<Comune>OROSEI</Comune>
+<Provincia>NU</Provincia>
+<Nazione>IT</Nazione>
+</Sede>
+</CessionarioCommittente>
+</FatturaElettronicaHeader>
+<FatturaElettronicaBody>
+<DatiGenerali>
+<DatiGeneraliDocumento>
+<TipoDocumento>TD01</TipoDocumento>
+<Divisa>EUR</Divisa>
+<Data>2019-09-10</Data>
+<Numero>4624</Numero>
+<ImportoTotaleDocumento>357.70</ImportoTotaleDocumento>
+<Causale>VENDITA INGROSSO</Causale>
+</DatiGeneraliDocumento>
+</DatiGenerali>
+<DatiBeniServizi>
+<DettaglioLinee>
+<NumeroLinea>1</NumeroLinea>
+<Descrizione>ALGHICIDA 10KG UN 3082 sostanza pericolosa dal punto di vista dell'ambiente, (metanamine, n-metil-, polimero con (clorometil) ossirano) 9, (9IA), P.G. III (E)</Descrizione>
+<Quantita>2.00</Quantita>
+<UnitaMisura>TAN</UnitaMisura>
+<PrezzoUnitario>21.60000</PrezzoUnitario>
+<PrezzoTotale>43.20000</PrezzoTotale>
+<AliquotaIVA>22.00</AliquotaIVA>
+</DettaglioLinee>
+<DettaglioLinee>
+<NumeroLinea>2</NumeroLinea>
+<Descrizione>DICLORO ISOCIANURATO 56% 25KG UN3077 MATERIA PERICOLOSA DAL PUNTO DI VISTA DELL'AMBIENTE, (TRICLOSENE SODICO DIIDRATO) 9,(9IA), G.I. III(E)</Descrizione>
+<Quantita>1.00</Quantita>
+<UnitaMisura>SECC</UnitaMisura>
+<PrezzoUnitario>115.00000</PrezzoUnitario>
+<PrezzoTotale>115.00000</PrezzoTotale>
+<AliquotaIVA>22.00</AliquotaIVA>
+</DettaglioLinee>
+<DettaglioLinee>
+<NumeroLinea>3</NumeroLinea>
+<Descrizione>IGIENICA INTERFOGL.VELO PURE PULP CI21 40 CONF X 210 PZ</Descrizione>
+<Quantita>5.00</Quantita>
+<UnitaMisura>K</UnitaMisura>
+<PrezzoUnitario>25.80000</PrezzoUnitario>
+<PrezzoTotale>129.00000</PrezzoTotale>
+<AliquotaIVA>22.00</AliquotaIVA>
+</DettaglioLinee>
+<DettaglioLinee>
+<NumeroLinea>4</NumeroLinea>
+<TipoCessionePrestazione>AC</TipoCessionePrestazione>
+<Descrizione>SPESE DI TRASPORTO</Descrizione>
+<Quantita>1.00</Quantita>
+<PrezzoUnitario>6.00000</PrezzoUnitario>
+<PrezzoTotale>6.00000</PrezzoTotale>
+<AliquotaIVA>22.00</AliquotaIVA>
+</DettaglioLinee>
+<DatiRiepilogo>
+<AliquotaIVA>22.00</AliquotaIVA>
+<SpeseAccessorie>6.00</SpeseAccessorie>
+<ImponibileImporto>293.20</ImponibileImporto>
+<Imposta>64.50</Imposta>
+<EsigibilitaIVA>I</EsigibilitaIVA>
+</DatiRiepilogo>
+</DatiBeniServizi>
+<DatiPagamento>
+<CondizioniPagamento>TP01</CondizioniPagamento>
+<DettaglioPagamento>
+<ModalitaPagamento>MP05</ModalitaPagamento>
+<DataScadenzaPagamento>2019-10-10</DataScadenzaPagamento>
+<ImportoPagamento>357.70</ImportoPagamento>
+</DettaglioPagamento>
+</DatiPagamento>
+</FatturaElettronicaBody>
+</ns2:FatturaElettronica>

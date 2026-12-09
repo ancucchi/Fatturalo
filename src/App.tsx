@@ -2,7 +2,7 @@
  * @license
  * SPDX-License-Identifier: Apache-2.0
  *
- * Fatturalo versione 1.7 — Applicazione web 100% client-side per l'analisi e la conversione
+ * Fatturalo versione 1.9 — Applicazione web 100% client-side per l'analisi e la conversione
  * di Fatture Elettroniche italiane (FatturaPA XML, P7M, TSD, ZIP) in HTML e PDF.
  */
 
@@ -711,7 +711,7 @@ export default function App() {
 
   return (
     <div className="min-h-screen flex flex-col bg-white text-black">
-      {/* Header centrato con titolo "Fatturalo versione 1.7" in verde scuro #004d00 e descrizione da /descrizione.txt */}
+      {/* Header centrato con titolo "Fatturalo versione 1.9" in verde scuro #004d00 e descrizione da /descrizione.txt */}
       <header className="mx-auto w-full max-w-6xl px-6 pt-10 pb-6 text-center">
         <h1 className="text-4xl font-bold tracking-tight text-[#004d00]">
           Fatturalo versione {APP_VERSION}

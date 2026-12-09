@@ -35,16 +35,30 @@ export interface Indirizzo {
 
 export interface SoggettoFiscale {
   denominazione: string;
+  titolo?: string;
+  codEori?: string;
   idPaese?: string;
   idCodice?: string;
   codiceFiscale?: string;
   regimeFiscale?: string;
+  alboProfessionale?: string;
   sede?: Indirizzo;
+  stabileOrganizzazione?: Indirizzo;
   telefono?: string;
   fax?: string;
   email?: string;
   reaUfficio?: string;
   reaNumero?: string;
+  reaCapitaleSociale?: number;
+  reaSocioUnico?: string;
+  reaStatoLiquidazione?: string;
+  riferimentoAmministrazione?: string;
+  rappresentanteFiscale?: {
+    denominazione: string;
+    idPaese?: string;
+    idCodice?: string;
+    codiceFiscale?: string;
+  };
 }
 
 export interface DatiTrasmissione {
@@ -73,6 +87,7 @@ export interface LineaDettaglio {
   aliquotaIVA: number;
   natura?: string;
   riferimentoAmministrazione?: string;
+  altriDatiGestionali?: string[];
 }
 
 export interface RiepilogoIVA {
@@ -94,11 +109,15 @@ export interface DettaglioPagamento {
   giorniTerminiPagamento?: string;
   dataScadenzaPagamento?: string;
   importoPagamento: number;
+  codUfficioPostale?: string;
+  quietanzante?: string;
   istitutoFinanziario?: string;
   iban?: string;
   abi?: string;
   cab?: string;
   bic?: string;
+  scontoPagamentoAnticipato?: number;
+  penalitaPagamentiRitardati?: number;
 }
 
 export interface DatiRitenuta {
@@ -128,6 +147,26 @@ export interface DatiDocumentoCollegato {
   idDocumento: string;
   data?: string;
   numItem?: string;
+  codiceCommessaConvenzione?: string;
+  codiceCUP?: string;
+  codiceCIG?: string;
+}
+
+export interface DatiTrasporto {
+  vettoreDenominazione?: string;
+  vettoreIdFiscale?: string;
+  mezzoTrasporto?: string;
+  causaleTrasporto?: string;
+  numeroColli?: string;
+  descrizione?: string;
+  unitaMisuraPeso?: string;
+  pesoLordo?: number;
+  pesoNetto?: number;
+  dataOraRitiro?: string;
+  dataInizioTrasporto?: string;
+  tipoResa?: string;
+  indirizzoResa?: Indirizzo;
+  dataOraConsegna?: string;
 }
 
 export interface AllegatoInfo {
@@ -152,11 +191,19 @@ export interface FatturaBody {
   importoTotaleDocumento?: number;
   arrotondamento?: number;
   art73?: string;
+  scontoMaggiorazioneDocumentoText?: string;
+  scontoMaggiorazioneDocumentoImporto?: number;
   causali: string[];
   datiRitenuta: DatiRitenuta[];
   datiCassa: DatiCassaPrevidenziale[];
   datiBollo?: DatiBollo;
   documentiCollegati: DatiDocumentoCollegato[];
+  datiSal?: string[];
+  datiTrasporto?: DatiTrasporto;
+  fatturaPrincipale?: {
+    numero: string;
+    data?: string;
+  };
   linee: LineaDettaglio[];
   riepilogoIVA: RiepilogoIVA[];
   condizioniPagamento?: string;
@@ -174,6 +221,19 @@ export interface ParsedFattura {
   datiTrasmissione: DatiTrasmissione;
   cedente: SoggettoFiscale;
   cessionario: SoggettoFiscale;
+  rappresentanteFiscale?: {
+    denominazione: string;
+    idPaese?: string;
+    idCodice?: string;
+    codiceFiscale?: string;
+  };
+  terzoIntermediario?: {
+    denominazione: string;
+    idPaese?: string;
+    idCodice?: string;
+    codiceFiscale?: string;
+  };
+  soggettoEmittente?: string;
   bodies: FatturaBody[];
   validationChecks: ValidationCheck[];
   isValidStructure: boolean;
