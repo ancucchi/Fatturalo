@@ -2,12 +2,17 @@
  * @license
  * SPDX-License-Identifier: Apache-2.0
  *
- * Fatturalo versione 1.9 — Applicazione web 100% client-side per l'analisi e la conversione
+ * Fatturalo versione 2.1 — Applicazione web 100% client-side per l'analisi e la conversione
  * di Fatture Elettroniche italiane (FatturaPA XML, P7M, TSD, ZIP) in HTML e PDF.
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import descrizioneFallback from '../descrizione.txt?raw';
+import readmeRaw from '../README.md?raw';
+import ssInterfaccia from '../docs/screenshots/interfaccia-principale.png';
+import ssAnteprimaFattura from '../docs/screenshots/anteprima-fattura.png';
+import ssAnteprimaReport from '../docs/screenshots/anteprima-report.png';
+import ssFatturaDemo from '../docs/screenshots/fattura-demo-html.png';
 import { InvoiceQueueTable, type PreviewMode } from './components/InvoiceQueueTable';
 import { LogPanel } from './components/LogPanel';
 import { OperationalControls } from './components/OperationalControls';
@@ -37,10 +42,11 @@ import {
   type ExtractedXmlEntry,
 } from './utils/archiveService';
 import { parseFatturaPA } from './utils/fatturaParser';
+import { generateHelpHtml } from './utils/helpGuideGenerator';
 import { generateInvoiceHtml, generateReportHtml } from './utils/htmlGenerator';
 import { unwrapP7mOrTsd } from './utils/p7mTsdExtractor';
 import { generateInvoicePdfBytes, generateReportPdfBytes } from './utils/pdfGenerator';
-import { SAMPLE_FATTURA_XMLS } from './utils/sampleInvoices';
+import { FULL_DEMO_FATTURA_XML, SAMPLE_FATTURA_XMLS } from './utils/sampleInvoices';
 import { formatLogTimestamp, getBaseFileName, sanitizeRelativePath } from './utils/sanitize';
 import { APP_BUILD_DATE, APP_VERSION, GITHUB_REPO_URL } from './version';
 
@@ -79,6 +85,40 @@ export default function App() {
       detail: 'Nessun dato viene inviato a server esterni.',
     },
   ]);
+
+  const [demoInvoiceUrl, setDemoInvoiceUrl] = useState<string>('#');
+  const [helpGuideUrl, setHelpGuideUrl] = useState<string>('#');
+
+  // Genera i Blob URL per la Fattura demo HTML completa e per la guida Help identica a README.md
+  useEffect(() => {
+    const demoParsed = parseFatturaPA(FULL_DEMO_FATTURA_XML);
+    const demoHtml = generateInvoiceHtml(demoParsed, 'Fattura_Demo_Completa.xml');
+    const demoBlobUrl = URL.createObjectURL(
+      new Blob([demoHtml], { type: 'text/html;charset=utf-8' })
+    );
+
+    const baseHref = typeof window !== 'undefined' ? window.location.href : '';
+    const helpHtml = generateHelpHtml(readmeRaw, {
+      baseHref,
+      imageMap: {
+        'docs/screenshots/interfaccia-principale.png': ssInterfaccia,
+        'docs/screenshots/anteprima-fattura.png': ssAnteprimaFattura,
+        'docs/screenshots/anteprima-report.png': ssAnteprimaReport,
+        'docs/screenshots/fattura-demo-html.png': ssFatturaDemo,
+      },
+    });
+    const helpBlobUrl = URL.createObjectURL(
+      new Blob([helpHtml], { type: 'text/html;charset=utf-8' })
+    );
+
+    setDemoInvoiceUrl(demoBlobUrl);
+    setHelpGuideUrl(helpBlobUrl);
+
+    return () => {
+      URL.revokeObjectURL(demoBlobUrl);
+      URL.revokeObjectURL(helpBlobUrl);
+    };
+  }, []);
 
   // Caricamento dinamico della descrizione dal file /descrizione.txt nella root principale
   useEffect(() => {
@@ -711,7 +751,7 @@ export default function App() {
 
   return (
     <div className="min-h-screen flex flex-col bg-white text-black">
-      {/* Header centrato con titolo "Fatturalo versione 1.9" in verde scuro #004d00 e descrizione da /descrizione.txt */}
+      {/* Header centrato con titolo "Fatturalo versione 2.1" in verde scuro #004d00 e descrizione da /descrizione.txt */}
       <header className="mx-auto w-full max-w-6xl px-6 pt-10 pb-6 text-center">
         <h1 className="text-4xl font-bold tracking-tight text-[#004d00]">
           Fatturalo versione {APP_VERSION}
@@ -748,6 +788,8 @@ export default function App() {
           onPickDirectoryModern={handlePickDirectoryModern}
           onDataTransferDrop={handleDataTransferDrop}
           onLoadSample={handleLoadSample}
+          demoInvoiceUrl={demoInvoiceUrl}
+          helpGuideUrl={helpGuideUrl}
           onExportZip={handleExportZip}
           validCount={validCount}
           isBusy={isBusy}

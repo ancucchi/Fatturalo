@@ -4,7 +4,7 @@
 
 Tutta l'elaborazione avviene **interamente nel browser dell'utente (100% client-side)**: nessun file XML, firmato o archivio compresso viene mai inviato a server esterni o servizi cloud. Questo garantisce la massima riservatezza per dati fiscali, anagrafiche e documenti aziendali, rendendo lo strumento utilizzabile anche su connessioni `http://` locali, su sottocartelle IIS/Cloudflare, in modalità offline e all'interno di pacchetti desktop portatili (es. Tauri).
 
-- **Versione attuale:** `1.9` (`09/12/2026`)
+- **Versione attuale:** `2.1` (`12/12/2026`)
 - **Repository:** [github.com/ancucchi/Fatturalo](https://github.com/ancucchi/Fatturalo)
 
 ---
@@ -12,7 +12,7 @@ Tutta l'elaborazione avviene **interamente nel browser dell'utente (100% client-
 ## Screenshot
 
 ### Interfaccia principale
-Caricamento file/cartelle, scelta formato HTML/PDF, esportazione ZIP e registro operazioni in tempo reale:
+Caricamento file/cartelle, pulsanti rapidi in alto a destra (**Carica fattura di esempio**, **Fattura demo HTML**, **Help**), scelta formato HTML/PDF, esportazione ZIP e registro operazioni in tempo reale:
 
 ![Interfaccia principale di Fatturalo](docs/screenshots/interfaccia-principale.png)
 
@@ -20,6 +20,11 @@ Caricamento file/cartelle, scelta formato HTML/PDF, esportazione ZIP e registro 
 Visualizzazione strutturata di tutti i dati FatturaPA prima del salvataggio in PDF o HTML:
 
 ![Anteprima della fattura convertita in Fatturalo](docs/screenshots/anteprima-fattura.png)
+
+### Fattura demo HTML completa
+Documento dimostrativo apribile in una nuova finestra dal pulsante **Fattura demo HTML**, con dati fittizi e tutti i campi FatturaPA compilati inclusi i riquadri **TRASMITTENTE** e **TERZO INTERMEDIARIO** e il piè di pagina versionato (`Fatturalo v2.1`):
+
+![Fattura demo HTML completa generata da Fatturalo](docs/screenshots/fattura-demo-html.png)
 
 ### Anteprima report tecnico XML
 Controlli strutturali, metadati SdI, quadratura contabile e riepilogo IVA:
@@ -36,7 +41,7 @@ Le fatture elettroniche ricevute o inviate tramite il Sistema di Interscambio (S
 
 1. **Leggere subito le fatture** senza dover aprire manualmente i tag XML o installare software proprietari.
 2. **Estrarre automaticamente i contenuti firmati o compressi**, gestendo file `.p7m`, `.tsd` e archivi `.zip` anche annidati su più livelli.
-3. **Generare copie complete e leggibili in HTML o PDF** con tutti i dati fiscali previsti dallo standard FatturaPA: Trasmittente e Codice Destinatario, anagrafiche complete (inclusi `IscrizioneREA` con ufficio, numero REA, capitale sociale, numero soci e stato di liquidazione, `AlboProfessionale`, `StabileOrganizzazione`), `RappresentanteFiscale`, `TerzoIntermediario`, `Art. 73`, causali e riferimenti (`OrdineAcquisto`, `Contratto`, `DDT`, `CUP`, `CIG`), linee di dettaglio complete (codice articolo, `TipoCessionePrestazione`, unità di misura, sconti/maggiorazioni, periodi e `AltriDatiGestionali`), riepilogo IVA (con `SpeseAccessorie`, `Arrotondamento`, esigibilità e riferimenti normativi), casse previdenziali, bollo, ritenute, dati di trasporto/SAL, dettagli completi di pagamento (`IBAN`, `ABI`, `CAB`, `BIC`, beneficiario, istituto e scadenze) ed elenco allegati.
+3. **Generare copie complete e leggibili in HTML o PDF** con tutti i dati fiscali previsti dallo standard FatturaPA: anagrafiche complete (inclusi `IscrizioneREA` con ufficio, numero REA, capitale sociale, numero soci e stato di liquidazione, `AlboProfessionale`, `StabileOrganizzazione`), `RappresentanteFiscale`, `Art. 73`, causali e riferimenti (`OrdineAcquisto`, `Contratto`, `Convenzione`, `Ricezione`, `FattureCollegate`, `DDT`, `SAL`, `FatturaPrincipale`, `CUP`, `CIG`), linee di dettaglio complete (codice articolo, `TipoCessionePrestazione`, unità di misura, sconti/maggiorazioni, periodi e `AltriDatiGestionali`), riepilogo IVA (con `SpeseAccessorie`, `Arrotondamento`, esigibilità e riferimenti normativi), casse previdenziali, bollo, ritenute, dati di trasporto, dettagli completi di pagamento (`IBAN`, `ABI`, `CAB`, `BIC`, beneficiario, istituto, quietanzante e scadenze), allegati e i due riquadri dedicati in calce **TRASMITTENTE** (sinistra) e **TERZO INTERMEDIARIO** (destra, con indicazione *Dati non presenti* se assenti), oltre al numero di versione (`Fatturalo v2.1`) nel piè di pagina.
 4. **Ottenere un report tecnico per ogni fattura**, utile per verificare la struttura XML, la quadratura tra imponibili, imposte e totale documento e la presenza di eventuali anomalie o avvisi.
 5. **Elaborare interi lotti in pochi secondi**, mantenendo la struttura delle cartelle di origine negli archivi esportati.
 
@@ -44,12 +49,17 @@ Le fatture elettroniche ricevute o inviate tramite il Sistema di Interscambio (S
 
 ## Come funziona
 
-### 1. Caricamento flessibile dei documenti
+### 1. Caricamento flessibile dei documenti e strumenti rapidi
 Dall'area operativa puoi importare i file in quattro modi diversi:
 - **File singoli o multipli** (`.xml`, `.p7m`, `.tsd`).
 - **Archivi `.zip`** (con decompressione ricorsiva in memoria tramite `JSZip`, inclusi eventuali `.zip`, `.p7m` e `.tsd` interni).
 - **Intere cartelle locali** con sottocartelle, utilizzando la File System Access API nei contesti supportati o il selettore compatibile `webkitdirectory` su `http://` e iframe.
-- **Trascinamento (Drag & Drop)** diretto di file, archivi o cartelle nell'area dedicata, oppure tramite il pulsante **Carica fattura di esempio** per testare subito il flusso.
+- **Trascinamento (Drag & Drop)** diretto di file, archivi o cartelle nell'area dedicata.
+
+In alto a destra nella prima sezione sono inoltre disponibili tre controlli immediati:
+- **Carica fattura di esempio** — inserisce nella coda una fattura FatturaPA di prova per testare anteprima, report ed esportazione.
+- **Fattura demo HTML** — apre in una nuova finestra una fattura HTML dimostrativa con dati fittizi e tutti i campi FatturaPA compilati.
+- **Help** — apre in una nuova finestra la guida completa dell'applicazione.
 
 ### 2. Estrazione, validazione e sicurezza
 Per ogni elemento individuato:

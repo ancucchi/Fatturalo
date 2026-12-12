@@ -141,3 +141,365 @@ export const SAMPLE_FATTURA_XMLS: SampleXmlSpec[] = [
 </p:FatturaElettronica>`,
   },
 ];
+
+/**
+ * Fattura demo completa con dati fittizi e ogni campo FatturaPA compilato,
+ * usata per la vista dimostrativa HTML apribile in nuova finestra.
+ */
+export const FULL_DEMO_FATTURA_XML = `<?xml version="1.0" encoding="UTF-8"?>
+<p:FatturaElettronica versione="FPR12" xmlns:ds="http://www.w3.org/2000/09/xmldsig#" xmlns:p="http://ivaservizi.agenziaentrate.gov.it/docs/xsd/fatture/v1.2">
+  <FatturaElettronicaHeader>
+    <DatiTrasmissione>
+      <IdTrasmittente>
+        <IdPaese>IT</IdPaese>
+        <IdCodice>09988776655</IdCodice>
+      </IdTrasmittente>
+      <ProgressivoInvio>DEMO-2026-001</ProgressivoInvio>
+      <FormatoTrasmissione>FPR12</FormatoTrasmissione>
+      <CodiceDestinatario>KRRH6B9</CodiceDestinatario>
+      <PECDestinatario>sdi-ricezione@pec.cliente-demo.it</PECDestinatario>
+      <ContattiTrasmittente>
+        <Telefono>0299887766</Telefono>
+        <Email>trasmissione@intermediario-demo.it</Email>
+      </ContattiTrasmittente>
+    </DatiTrasmissione>
+    <CedentePrestatore>
+      <DatiAnagrafici>
+        <IdFiscaleIVA>
+          <IdPaese>IT</IdPaese>
+          <IdCodice>01122334455</IdCodice>
+        </IdFiscaleIVA>
+        <CodiceFiscale>01122334455</CodiceFiscale>
+        <Anagrafica>
+          <Denominazione>Azienda Demo Soluzioni S.r.l.</Denominazione>
+          <Titolo>Spett.le</Titolo>
+          <CodEORI>IT01122334455</CodEORI>
+        </Anagrafica>
+        <AlboProfessionale>Ordine Ingegneri</AlboProfessionale>
+        <ProvinciaAlbo>MI</ProvinciaAlbo>
+        <NumeroIscrizioneAlbo>12345</NumeroIscrizioneAlbo>
+        <DataIscrizioneAlbo>2015-04-12</DataIscrizioneAlbo>
+        <RegimeFiscale>RF01</RegimeFiscale>
+      </DatiAnagrafici>
+      <Sede>
+        <Indirizzo>Via dell'Innovazione</Indirizzo>
+        <NumeroCivico>42</NumeroCivico>
+        <CAP>20121</CAP>
+        <Comune>Milano</Comune>
+        <Provincia>MI</Provincia>
+        <Nazione>IT</Nazione>
+      </Sede>
+      <StabileOrganizzazione>
+        <Indirizzo>Corso Francia</Indirizzo>
+        <NumeroCivico>110</NumeroCivico>
+        <CAP>10143</CAP>
+        <Comune>Torino</Comune>
+        <Provincia>TO</Provincia>
+        <Nazione>IT</Nazione>
+      </StabileOrganizzazione>
+      <IscrizioneREA>
+        <Ufficio>MI</Ufficio>
+        <NumeroREA>2045890</NumeroREA>
+        <CapitaleSociale>120000.00</CapitaleSociale>
+        <SocioUnico>SM</SocioUnico>
+        <StatoLiquidazione>LN</StatoLiquidazione>
+      </IscrizioneREA>
+      <Contatti>
+        <Telefono>0212345678</Telefono>
+        <Fax>0212345679</Fax>
+        <Email>fatturazione@aziendademo.it</Email>
+      </Contatti>
+      <RiferimentoAmministrazione>AMM-CED-01</RiferimentoAmministrazione>
+      <RappresentanteFiscale>
+        <DatiAnagrafici>
+          <IdFiscaleIVA>
+            <IdPaese>IT</IdPaese>
+            <IdCodice>03344556677</IdCodice>
+          </IdFiscaleIVA>
+          <Anagrafica>
+            <Denominazione>Studio Delegato Cedente S.r.l.</Denominazione>
+          </Anagrafica>
+        </DatiAnagrafici>
+      </RappresentanteFiscale>
+    </CedentePrestatore>
+    <RappresentanteFiscale>
+      <DatiAnagrafici>
+        <IdFiscaleIVA>
+          <IdPaese>IT</IdPaese>
+          <IdCodice>02233445566</IdCodice>
+        </IdFiscaleIVA>
+        <CodiceFiscale>02233445566</CodiceFiscale>
+        <Anagrafica>
+          <Denominazione>Studio Rappresentanza Fiscale Rossi S.r.l.</Denominazione>
+          <Titolo>Dott.</Titolo>
+          <CodEORI>IT02233445566</CodEORI>
+        </Anagrafica>
+      </DatiAnagrafici>
+    </RappresentanteFiscale>
+    <CessionarioCommittente>
+      <DatiAnagrafici>
+        <IdFiscaleIVA>
+          <IdPaese>IT</IdPaese>
+          <IdCodice>08877665544</IdCodice>
+        </IdFiscaleIVA>
+        <CodiceFiscale>08877665544</CodiceFiscale>
+        <Anagrafica>
+          <Denominazione>Impresa Cliente Demo S.p.A.</Denominazione>
+          <Titolo>Egr.</Titolo>
+          <CodEORI>IT08877665544</CodEORI>
+        </Anagrafica>
+      </DatiAnagrafici>
+      <Sede>
+        <Indirizzo>Viale della Repubblica</Indirizzo>
+        <NumeroCivico>88</NumeroCivico>
+        <CAP>00185</CAP>
+        <Comune>Roma</Comune>
+        <Provincia>RM</Provincia>
+        <Nazione>IT</Nazione>
+      </Sede>
+      <StabileOrganizzazione>
+        <Indirizzo>Via della Libertà</Indirizzo>
+        <NumeroCivico>15</NumeroCivico>
+        <CAP>50129</CAP>
+        <Comune>Firenze</Comune>
+        <Provincia>FI</Provincia>
+        <Nazione>IT</Nazione>
+      </StabileOrganizzazione>
+      <Contatti>
+        <Telefono>0687654321</Telefono>
+        <Fax>0687654322</Fax>
+        <Email>acquisti@clientedemo.it</Email>
+      </Contatti>
+      <RiferimentoAmministrazione>UFFICIO-ACQ-09</RiferimentoAmministrazione>
+      <RappresentanteFiscale>
+        <DatiAnagrafici>
+          <IdFiscaleIVA>
+            <IdPaese>IT</IdPaese>
+            <IdCodice>04455667788</IdCodice>
+          </IdFiscaleIVA>
+          <Anagrafica>
+            <Denominazione>Rappresentante Cliente S.r.l.</Denominazione>
+          </Anagrafica>
+        </DatiAnagrafici>
+      </RappresentanteFiscale>
+    </CessionarioCommittente>
+    <TerzoIntermediarioOSoggettoEmittente>
+      <DatiAnagrafici>
+        <IdFiscaleIVA>
+          <IdPaese>IT</IdPaese>
+          <IdCodice>09988776655</IdCodice>
+        </IdFiscaleIVA>
+        <CodiceFiscale>09988776655</CodiceFiscale>
+        <Anagrafica>
+          <Denominazione>Hub Fatturazione Elettronica Demo S.r.l.</Denominazione>
+          <Titolo>Spett.le</Titolo>
+          <CodEORI>IT09988776655</CodEORI>
+        </Anagrafica>
+      </DatiAnagrafici>
+    </TerzoIntermediarioOSoggettoEmittente>
+    <SoggettoEmittente>TZ</SoggettoEmittente>
+  </FatturaElettronicaHeader>
+  <FatturaElettronicaBody>
+    <DatiGenerali>
+      <DatiGeneraliDocumento>
+        <TipoDocumento>TD01</TipoDocumento>
+        <Divisa>EUR</Divisa>
+        <Data>2026-12-12</Data>
+        <Numero>DEMO-2026/999</Numero>
+        <DatiRitenuta>
+          <TipoRitenuta>RT02</TipoRitenuta>
+          <ImportoRitenuta>200.00</ImportoRitenuta>
+          <AliquotaRitenuta>20.00</AliquotaRitenuta>
+          <CausalePagamento>A</CausalePagamento>
+        </DatiRitenuta>
+        <DatiBollo>
+          <BolloVirtuale>SI</BolloVirtuale>
+          <ImportoBollo>2.00</ImportoBollo>
+        </DatiBollo>
+        <DatiCassaPrevidenziale>
+          <TipoCassa>TC04</TipoCassa>
+          <AlCassa>4.00</AlCassa>
+          <ImportoContributoCassa>60.00</ImportoContributoCassa>
+          <ImponibileCassa>1500.00</ImponibileCassa>
+          <AliquotaIVA>22.00</AliquotaIVA>
+          <Ritenuta>SI</Ritenuta>
+        </DatiCassaPrevidenziale>
+        <ScontoMaggiorazione>
+          <Tipo>SC</Tipo>
+          <Percentuale>2.00</Percentuale>
+          <Importo>20.00</Importo>
+        </ScontoMaggiorazione>
+        <ImportoTotaleDocumento>1863.00</ImportoTotaleDocumento>
+        <Arrotondamento>-0.20</Arrotondamento>
+        <Causale>Fattura dimostrativa completa di tutti i campi FatturaPA</Causale>
+        <Causale>Fornitura consulenza specialistica, licenze e spese accessorie</Causale>
+        <Art73>SI</Art73>
+      </DatiGeneraliDocumento>
+      <DatiOrdineAcquisto>
+        <IdDocumento>ODA-2026-450</IdDocumento>
+        <Data>2026-11-15</Data>
+        <NumItem>1</NumItem>
+        <CodiceCommessaConvenzione>COMM-PA-26</CodiceCommessaConvenzione>
+        <CodiceCUP>J12B26000010001</CodiceCUP>
+        <CodiceCIG>9876543210</CodiceCIG>
+      </DatiOrdineAcquisto>
+      <DatiContratto>
+        <IdDocumento>CTR-2026-12</IdDocumento>
+        <Data>2026-01-10</Data>
+      </DatiContratto>
+      <DatiConvenzione>
+        <IdDocumento>CONV-2026-03</IdDocumento>
+        <Data>2026-02-01</Data>
+      </DatiConvenzione>
+      <DatiRicezione>
+        <IdDocumento>RIC-2026-88</IdDocumento>
+        <Data>2026-12-05</Data>
+      </DatiRicezione>
+      <DatiFattureCollegate>
+        <IdDocumento>FT-2026-101</IdDocumento>
+        <Data>2026-10-31</Data>
+      </DatiFattureCollegate>
+      <DatiSAL>
+        <RiferimentoFase>2</RiferimentoFase>
+      </DatiSAL>
+      <DatiDDT>
+        <NumeroDDT>DDT-2026-77</NumeroDDT>
+        <DataDDT>2026-12-10</DataDDT>
+      </DatiDDT>
+      <DatiTrasporto>
+        <DatiAnagraficiVettore>
+          <IdFiscaleIVA>
+            <IdPaese>IT</IdPaese>
+            <IdCodice>05544332211</IdCodice>
+          </IdFiscaleIVA>
+          <Anagrafica>
+            <Denominazione>Corriere Espresso Demo S.r.l.</Denominazione>
+          </Anagrafica>
+        </DatiAnagraficiVettore>
+        <MezzoTrasporto>Furgone attrezzato</MezzoTrasporto>
+        <CausaleTrasporto>Vendita</CausaleTrasporto>
+        <NumeroColli>3</NumeroColli>
+        <Descrizione>Scatole sigillate</Descrizione>
+        <UnitaMisuraPeso>KG</UnitaMisuraPeso>
+        <PesoLordo>18.50</PesoLordo>
+        <PesoNetto>16.00</PesoNetto>
+        <DataOraRitiro>2026-12-10T09:30:00</DataOraRitiro>
+        <DataInizioTrasporto>2026-12-10</DataInizioTrasporto>
+        <TipoResa>EXW</TipoResa>
+        <IndirizzoResa>
+          <Indirizzo>Via della Consegna</Indirizzo>
+          <NumeroCivico>7</NumeroCivico>
+          <CAP>00185</CAP>
+          <Comune>Roma</Comune>
+          <Provincia>RM</Provincia>
+          <Nazione>IT</Nazione>
+        </IndirizzoResa>
+        <DataOraConsegna>2026-12-11T14:15:00</DataOraConsegna>
+      </DatiTrasporto>
+      <FatturaPrincipale>
+        <NumeroFatturaPrincipale>FP-2026-01</NumeroFatturaPrincipale>
+        <DataFatturaPrincipale>2026-09-01</DataFatturaPrincipale>
+      </FatturaPrincipale>
+    </DatiGenerali>
+    <DatiBeniServizi>
+      <DettaglioLinee>
+        <NumeroLinea>1</NumeroLinea>
+        <CodiceArticolo>
+          <CodiceTipo>INTERNO</CodiceTipo>
+          <CodiceValore>CONS-INF-26</CodiceValore>
+        </CodiceArticolo>
+        <Descrizione>Consulenza ingegneristica e sviluppo piattaforma applicativa</Descrizione>
+        <Quantita>10.00</Quantita>
+        <UnitaMisura>ORE</UnitaMisura>
+        <DataInizioPeriodo>2026-11-01</DataInizioPeriodo>
+        <DataFinePeriodo>2026-11-30</DataFinePeriodo>
+        <PrezzoUnitario>150.00000</PrezzoUnitario>
+        <ScontoMaggiorazione>
+          <Tipo>SC</Tipo>
+          <Percentuale>10.00</Percentuale>
+        </ScontoMaggiorazione>
+        <PrezzoTotale>1350.00</PrezzoTotale>
+        <AliquotaIVA>22.00</AliquotaIVA>
+        <RiferimentoAmministrazione>CDC-IT-01</RiferimentoAmministrazione>
+        <AltriDatiGestionali>
+          <TipoDato>PROGETTO</TipoDato>
+          <RiferimentoTesto>Piattaforma FatturaPA</RiferimentoTesto>
+          <RiferimentoNumero>2026</RiferimentoNumero>
+          <RiferimentoData>2026-11-30</RiferimentoData>
+        </AltriDatiGestionali>
+      </DettaglioLinee>
+      <DettaglioLinee>
+        <NumeroLinea>2</NumeroLinea>
+        <TipoCessionePrestazione>AC</TipoCessionePrestazione>
+        <CodiceArticolo>
+          <CodiceTipo>STD</CodiceTipo>
+          <CodiceValore>TRASP-01</CodiceValore>
+        </CodiceArticolo>
+        <Descrizione>Spese di trasporto e imballaggio</Descrizione>
+        <Quantita>1.00</Quantita>
+        <UnitaMisura>NR</UnitaMisura>
+        <PrezzoUnitario>50.00000</PrezzoUnitario>
+        <PrezzoTotale>50.00</PrezzoTotale>
+        <AliquotaIVA>22.00</AliquotaIVA>
+      </DettaglioLinee>
+      <DettaglioLinee>
+        <NumeroLinea>3</NumeroLinea>
+        <CodiceArticolo>
+          <CodiceTipo>ESENTE</CodiceTipo>
+          <CodiceValore>FORM-03</CodiceValore>
+        </CodiceArticolo>
+        <Descrizione>Attività formativa certificata esente IVA</Descrizione>
+        <Quantita>1.00</Quantita>
+        <UnitaMisura>NR</UnitaMisura>
+        <PrezzoUnitario>100.00000</PrezzoUnitario>
+        <PrezzoTotale>100.00</PrezzoTotale>
+        <AliquotaIVA>0.00</AliquotaIVA>
+        <Natura>N4</Natura>
+      </DettaglioLinee>
+      <DatiRiepilogo>
+        <AliquotaIVA>22.00</AliquotaIVA>
+        <SpeseAccessorie>50.00</SpeseAccessorie>
+        <Arrotondamento>0.00</Arrotondamento>
+        <ImponibileImporto>1460.00</ImponibileImporto>
+        <Imposta>321.20</Imposta>
+        <EsigibilitaIVA>I</EsigibilitaIVA>
+      </DatiRiepilogo>
+      <DatiRiepilogo>
+        <AliquotaIVA>0.00</AliquotaIVA>
+        <Natura>N4</Natura>
+        <ImponibileImporto>100.00</ImponibileImporto>
+        <Imposta>0.00</Imposta>
+        <EsigibilitaIVA>I</EsigibilitaIVA>
+        <RiferimentoNormativo>Esente art. 10 DPR 633/72</RiferimentoNormativo>
+      </DatiRiepilogo>
+    </DatiBeniServizi>
+    <DatiPagamento>
+      <CondizioniPagamento>TP01</CondizioniPagamento>
+      <DettaglioPagamento>
+        <Beneficiario>Azienda Demo Soluzioni S.r.l.</Beneficiario>
+        <ModalitaPagamento>MP05</ModalitaPagamento>
+        <DataRiferimentoTermini>2026-12-12</DataRiferimentoTermini>
+        <GiorniTerminiPagamento>30</GiorniTerminiPagamento>
+        <DataScadenzaPagamento>2027-01-11</DataScadenzaPagamento>
+        <ImportoPagamento>1863.00</ImportoPagamento>
+        <CodUfficioPostale>UP-20121</CodUfficioPostale>
+        <TitoloQuietanzante>Dott.</TitoloQuietanzante>
+        <NomeQuietanzante>Mario</NomeQuietanzante>
+        <CognomeQuietanzante>Bianchi</CognomeQuietanzante>
+        <CFQuietanzante>BNCMRA80A01F205Z</CFQuietanzante>
+        <IstitutoFinanziario>Banca Demo Nazionale S.p.A.</IstitutoFinanziario>
+        <IBAN>IT60X0542811101000000999888</IBAN>
+        <ABI>05428</ABI>
+        <CAB>11101</CAB>
+        <BIC>DEMBITMMXXX</BIC>
+        <ScontoPagamentoAnticipato>15.00</ScontoPagamentoAnticipato>
+        <PenalitaPagamentiRitardati>25.00</PenalitaPagamentiRitardati>
+      </DettaglioPagamento>
+    </DatiPagamento>
+    <Allegati>
+      <NomeAttachment>scheda_tecnica_demo.pdf</NomeAttachment>
+      <FormatoAttachment>PDF</FormatoAttachment>
+      <DescrizioneAttachment>Documentazione tecnica di consegna (esempio)</DescrizioneAttachment>
+    </Allegati>
+  </FatturaElettronicaBody>
+</p:FatturaElettronica>`;

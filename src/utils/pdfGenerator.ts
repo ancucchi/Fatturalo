@@ -13,6 +13,7 @@ import {
   STATO_LIQUIDAZIONE_LABELS,
 } from './fatturaParser';
 import { formatCurrency, formatDateIt, formatDecimal } from './sanitize';
+import { APP_VERSION } from '../version';
 
 const GREEN_RGB: [number, number, number] = [0, 77, 0];
 const BLACK_RGB: [number, number, number] = [0, 0, 0];
@@ -150,7 +151,7 @@ function renderPdfBody(doc: jsPDF, body: FatturaBody, startY: number): number {
   doc.text((body.numero || '—').slice(0, 20), MARGIN + 92, y + 11.5);
   doc.text(formatDateIt(body.data), MARGIN + 132, y + 11.5);
   doc.text(divisa, MARGIN + 164, y + 11.5);
-  y += 20;
+  y += 18;
 
   if (body.causali.length > 0) {
     y = drawNoteBlock(doc, y, `Causale: ${body.causali.join(' · ')}`);
@@ -269,7 +270,7 @@ function renderPdfBody(doc: jsPDF, body: FatturaBody, startY: number): number {
     const wrappedIva = doc.splitTextToSize(ivaStr, colW[7] - 2);
 
     const maxLines = Math.max(wrappedDesc.length, wrappedCod.length, wrappedSc.length, wrappedIva.length);
-    const rowH = Math.max(7, maxLines * 3.9 + 3);
+    const rowH = Math.max(6.5, maxLines * 3.6 + 2.6);
 
     if (y + rowH > PAGE_H - 18) {
       doc.addPage();
@@ -299,7 +300,7 @@ function renderPdfBody(doc: jsPDF, body: FatturaBody, startY: number): number {
     y += rowH;
   }
 
-  y += 8;
+  y += 5.5;
 
   // Riepilogo IVA (Aliquota | Natura | Spese Acc. | Arr. | Esigibilità | Rif. Normativo | Imponibile | Imposta)
   y = ensureSpace(doc, y, 22);
@@ -369,7 +370,7 @@ function renderPdfBody(doc: jsPDF, body: FatturaBody, startY: number): number {
     y += rowH;
   }
 
-  y += 8;
+  y += 5.5;
 
   // Box Totali
   const totaleDoc = body.importoTotaleDocumento ?? body.totaleCalcolato;
@@ -429,7 +430,7 @@ function renderPdfBody(doc: jsPDF, body: FatturaBody, startY: number): number {
     doc.text(val, boxX + boxW - 3, ty, { align: 'right' });
     ty += 6;
   }
-  y += boxH + 8;
+  y += boxH + 5;
 
   // Pagamenti
   if (body.pagamenti.length > 0) {
@@ -494,7 +495,7 @@ function renderPdfBody(doc: jsPDF, body: FatturaBody, startY: number): number {
     y = drawNoteBlock(doc, y + 2, `Allegati dichiarati nell'XML: ${allegatiText}`);
   }
 
-  return y + 4;
+  return y + 1.5;
 }
 
 /**
@@ -508,23 +509,22 @@ export function generateInvoicePdfBytes(fattura: ParsedFattura, sourceFileName: 
 
   // Header
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(16);
+  doc.setFontSize(15.5);
   doc.setTextColor(...GREEN_RGB);
-  doc.text(`Fattura Elettronica (${fattura.versione})`, MARGIN, 18);
+  doc.text(`Fattura Elettronica (${fattura.versione})`, MARGIN, 15);
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8);
   doc.setTextColor(...MUTED_RGB);
   const subParts = [
     `File: ${sourceFileName}`,
-    `Trasmittente: ${trasmittente || '—'}`,
     `Cod. Dest.: ${fattura.datiTrasmissione.codiceDestinatario || '—'}`,
     `Progr.: ${fattura.datiTrasmissione.progressivoInvio || '—'}`,
     fattura.datiTrasmissione.pecDestinatario ? `PEC: ${fattura.datiTrasmissione.pecDestinatario}` : '',
   ].filter(Boolean);
   const subLines = doc.splitTextToSize(subParts.join(' · '), CONTENT_W);
-  doc.text(subLines, MARGIN, 23.5);
-  const headerBottomY = 23.5 + subLines.length * 3.8;
+  doc.text(subLines, MARGIN, 20);
+  const headerBottomY = 20 + subLines.length * 3.6;
 
   doc.setDrawColor(...GREEN_RGB);
   doc.setLineWidth(0.6);
@@ -536,9 +536,9 @@ export function generateInvoicePdfBytes(fattura: ParsedFattura, sourceFileName: 
   const cessionarioLines = buildSoggettoLines(fattura.cessionario);
   const wrappedCed = cedenteLines.flatMap((l) => doc.splitTextToSize(l, 82));
   const wrappedCes = cessionarioLines.flatMap((l) => doc.splitTextToSize(l, 82));
-  const partyBoxH = Math.max(wrappedCed.length, wrappedCes.length) * 4.1 + 12;
+  const partyBoxH = Math.max(wrappedCed.length, wrappedCes.length) * 3.8 + 10.5;
 
-  let y = headerBottomY + 5;
+  let y = headerBottomY + 4;
   const colHalf = (CONTENT_W - 6) / 2;
 
   doc.setDrawColor(...BORDER_RGB);
@@ -548,51 +548,91 @@ export function generateInvoicePdfBytes(fattura: ParsedFattura, sourceFileName: 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8.5);
   doc.setTextColor(...GREEN_RGB);
-  doc.text('CEDENTE / PRESTATORE', MARGIN + 3, y + 5.5);
-  doc.text('CESSIONARIO / COMMITTENTE', MARGIN + colHalf + 9, y + 5.5);
+  doc.text('CEDENTE / PRESTATORE', MARGIN + 3, y + 5);
+  doc.text('CESSIONARIO / COMMITTENTE', MARGIN + colHalf + 9, y + 5);
 
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8.2);
+  doc.setFontSize(8);
   doc.setTextColor(...BLACK_RGB);
-  doc.text(wrappedCed, MARGIN + 3, y + 10.5);
-  doc.text(wrappedCes, MARGIN + colHalf + 9, y + 10.5);
+  doc.text(wrappedCed, MARGIN + 3, y + 9.5);
+  doc.text(wrappedCes, MARGIN + colHalf + 9, y + 9.5);
 
-  y += partyBoxH + 6;
+  y += partyBoxH + 4;
 
-  // Eventuali Rappresentante Fiscale / Terzo Intermediario / Soggetto Emittente a livello Header
-  const headerExtras: string[] = [];
+  // Eventuale Rappresentante Fiscale a livello Header
   if (fattura.rappresentanteFiscale) {
     const rfId = [fattura.rappresentanteFiscale.idPaese, fattura.rappresentanteFiscale.idCodice]
       .filter(Boolean)
       .join('');
-    headerExtras.push(
+    y = drawNoteBlock(
+      doc,
+      y,
       `Rappresentante Fiscale: ${fattura.rappresentanteFiscale.denominazione}${rfId ? ` (${rfId})` : ''}`
     );
-  }
-  if (fattura.terzoIntermediario) {
-    const tiId = [fattura.terzoIntermediario.idPaese, fattura.terzoIntermediario.idCodice]
-      .filter(Boolean)
-      .join('');
-    headerExtras.push(
-      `Terzo Intermediario: ${fattura.terzoIntermediario.denominazione}${tiId ? ` (${tiId})` : ''}`
-    );
-  }
-  if (fattura.soggettoEmittente) {
-    const label = SOGGETTO_EMITTENTE_LABELS[fattura.soggettoEmittente] || fattura.soggettoEmittente;
-    headerExtras.push(`Soggetto Emittente: ${fattura.soggettoEmittente} (${label})`);
-  }
-  if (headerExtras.length > 0) {
-    y = drawNoteBlock(doc, y, headerExtras.join(' · '));
   }
 
   for (const body of fattura.bodies) {
     y = renderPdfBody(doc, body, y);
   }
 
-  drawFooterOnAllPages(
-    doc,
-    `Fatturalo — ${sourceFileName} · Trasm.: ${trasmittente || '—'} · Progr.: ${fattura.datiTrasmissione.progressivoInvio || '—'}`
-  );
+  // Riquadri finali: TRASMITTENTE (a sinistra) e TERZO INTERMEDIARIO (a destra)
+  const dt = fattura.datiTrasmissione;
+  const trasmLines: string[] = [];
+  if (trasmittente) trasmLines.push(`ID Fiscale: ${trasmittente}`);
+  if (dt.progressivoInvio) trasmLines.push(`Progressivo Invio: ${dt.progressivoInvio}`);
+  if (dt.formatoTrasmissione) trasmLines.push(`Formato Trasmissione: ${dt.formatoTrasmissione}`);
+  if (dt.codiceDestinatario) trasmLines.push(`Codice Destinatario: ${dt.codiceDestinatario}`);
+  if (dt.pecDestinatario) trasmLines.push(`PEC Destinatario: ${dt.pecDestinatario}`);
+  if (dt.telefonoTrasmittente) trasmLines.push(`Telefono: ${dt.telefonoTrasmittente}`);
+  if (dt.emailTrasmittente) trasmLines.push(`Email: ${dt.emailTrasmittente}`);
+  const hasTrasmData = trasmLines.length > 0;
+  if (!hasTrasmData) {
+    trasmLines.push('Dati non presenti');
+  }
+
+  const ti = fattura.terzoIntermediario;
+  const terzoLines: string[] = [];
+  if (ti) {
+    terzoLines.push(ti.titolo ? `${ti.titolo} ${ti.denominazione}` : ti.denominazione);
+    if (ti.idCodice) terzoLines.push(`P.IVA: ${ti.idPaese ?? ''}${ti.idCodice}`);
+    if (ti.codiceFiscale) terzoLines.push(`C.F.: ${ti.codiceFiscale}`);
+    if (ti.codEori) terzoLines.push(`Cod. EORI: ${ti.codEori}`);
+  } else {
+    terzoLines.push('Dati non presenti');
+  }
+  if (fattura.soggettoEmittente) {
+    const seLabel = SOGGETTO_EMITTENTE_LABELS[fattura.soggettoEmittente] || fattura.soggettoEmittente;
+    terzoLines.push(`Soggetto Emittente: ${fattura.soggettoEmittente} (${seLabel})`);
+  }
+
+  const wrappedTrasm = trasmLines.flatMap((l) => doc.splitTextToSize(l, colHalf - 6));
+  const wrappedTerzo = terzoLines.flatMap((l) => doc.splitTextToSize(l, colHalf - 6));
+  const bottomBoxH = Math.max(wrappedTrasm.length, wrappedTerzo.length) * 3.8 + 10.5;
+
+  y = y + 1.5;
+  if (y + bottomBoxH > PAGE_H - 14.5) {
+    doc.addPage();
+    y = 18;
+  }
+  doc.setDrawColor(...BORDER_RGB);
+  doc.rect(MARGIN, y, colHalf, bottomBoxH);
+  doc.rect(MARGIN + colHalf + 6, y, colHalf, bottomBoxH);
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8.5);
+  doc.setTextColor(...GREEN_RGB);
+  doc.text('TRASMITTENTE', MARGIN + 3, y + 5.2);
+  doc.text('TERZO INTERMEDIARIO', MARGIN + colHalf + 9, y + 5.2);
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8);
+  doc.setTextColor(...(hasTrasmData ? BLACK_RGB : MUTED_RGB));
+  doc.text(wrappedTrasm, MARGIN + 3, y + 9.8);
+
+  doc.setTextColor(...(ti ? BLACK_RGB : MUTED_RGB));
+  doc.text(wrappedTerzo, MARGIN + colHalf + 9, y + 9.8);
+
+  drawFooterOnAllPages(doc, `Fatturalo v${APP_VERSION} — ${sourceFileName}`);
   return new Uint8Array(doc.output('arraybuffer'));
 }
 
@@ -710,6 +750,6 @@ export function generateReportPdfBytes(fattura: ParsedFattura, sourceFileName: s
     y += 12;
   });
 
-  drawFooterOnAllPages(doc, `Report Fatturalo — ${sourceFileName}`);
+  drawFooterOnAllPages(doc, `Report Fatturalo v${APP_VERSION} — ${sourceFileName}`);
   return new Uint8Array(doc.output('arraybuffer'));
 }

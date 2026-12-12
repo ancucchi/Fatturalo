@@ -8,6 +8,7 @@ import {
   Download,
   CheckCircle2,
   X,
+  HelpCircle,
 } from 'lucide-react';
 import type { OutputFormat, ZipExportMode } from '../types/fattura';
 
@@ -25,6 +26,8 @@ interface OperationalControlsProps {
   onPickDirectoryModern: (fallbackToInput: () => void) => void;
   onDataTransferDrop: (dataTransfer: DataTransfer) => void;
   onLoadSample: () => void;
+  demoInvoiceUrl: string;
+  helpGuideUrl: string;
   onExportZip: (mode: ZipExportMode) => void;
   validCount: number;
   isBusy: boolean;
@@ -48,6 +51,8 @@ export const OperationalControls: React.FC<OperationalControlsProps> = ({
   onPickDirectoryModern,
   onDataTransferDrop,
   onLoadSample,
+  demoInvoiceUrl,
+  helpGuideUrl,
   onExportZip,
   validCount,
   isBusy,
@@ -90,8 +95,8 @@ export const OperationalControls: React.FC<OperationalControlsProps> = ({
 
   return (
     <section aria-labelledby="operational-heading" className="border border-neutral-300 bg-white p-6">
-      <div className="flex flex-wrap items-baseline justify-between gap-4 border-b border-neutral-200 pb-4">
-        <div>
+      <div className="flex flex-col gap-3 border-b border-neutral-200 pb-4 lg:flex-row lg:items-center lg:justify-between">
+        <div className="min-w-0">
           <h2 id="operational-heading" className="text-lg font-bold text-black">
             1. Carica i file da convertire
           </h2>
@@ -99,15 +104,37 @@ export const OperationalControls: React.FC<OperationalControlsProps> = ({
             Seleziona file XML, P7M o TSD, archivi ZIP oppure un’intera cartella locale con sottocartelle.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={onLoadSample}
-          disabled={isBusy}
-          className="inline-flex items-center gap-2 border border-neutral-300 bg-white px-3.5 py-2 text-sm font-medium text-black transition-colors hover:border-[#004d00] hover:text-[#004d00] disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
-        >
-          <FileText className="h-4 w-4" aria-hidden="true" />
-          Carica fattura di esempio
-        </button>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={onLoadSample}
+            disabled={isBusy}
+            className="inline-flex items-center gap-1.5 border border-neutral-300 bg-white px-3 py-2 text-[13px] font-medium text-black transition-colors hover:border-[#004d00] hover:text-[#004d00] disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <FileText className="h-4 w-4 shrink-0" aria-hidden="true" />
+            Carica fattura di esempio
+          </button>
+          <a
+            href={demoInvoiceUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            title="Apri in una nuova finestra una fattura HTML demo con dati fittizi e tutti i campi compilati"
+            className="inline-flex items-center gap-1.5 border border-neutral-300 bg-white px-3 py-2 text-[13px] font-medium text-black transition-colors hover:border-[#004d00] hover:text-[#004d00] whitespace-nowrap shrink-0"
+          >
+            <FileCode2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+            Fattura demo HTML
+          </a>
+          <a
+            href={helpGuideUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            title="Apri la guida completa di Fatturalo in una nuova finestra"
+            className="inline-flex items-center gap-1.5 border border-[#004d00] bg-white px-3 py-2 text-[13px] font-medium text-[#004d00] transition-colors hover:bg-[#f4f8f4] whitespace-nowrap shrink-0"
+          >
+            <HelpCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+            Help
+          </a>
+        </div>
       </div>
 
       {/* Input nascosti compatibili con qualsiasi browser, iframe e protocollo HTTP */}

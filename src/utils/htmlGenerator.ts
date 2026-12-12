@@ -11,6 +11,7 @@ import {
   STATO_LIQUIDAZIONE_LABELS,
 } from './fatturaParser';
 import { escapeHtml, formatCurrency, formatDateIt, formatDecimal } from './sanitize';
+import { APP_VERSION } from '../version';
 
 function formatIndirizzoText(ind: Indirizzo | undefined): string {
   if (!ind) return '';
@@ -337,6 +338,78 @@ function renderBodyHtml(body: FatturaBody, index: number, totalBodies: number): 
   `;
 }
 
+function renderBottomTransmissionBoxes(fattura: ParsedFattura): string {
+  const dt = fattura.datiTrasmissione;
+  const trasmId = [dt.idPaese, dt.idCodice].filter(Boolean).join('');
+  const trasmRows: string[] = [];
+  if (trasmId) {
+    trasmRows.push(`<div><dt>ID Fiscale</dt><dd class="mono">${escapeHtml(trasmId)}</dd></div>`);
+  }
+  if (dt.progressivoInvio) {
+    trasmRows.push(`<div><dt>Progressivo Invio</dt><dd class="mono">${escapeHtml(dt.progressivoInvio)}</dd></div>`);
+  }
+  if (dt.formatoTrasmissione) {
+    trasmRows.push(`<div><dt>Formato</dt><dd class="mono">${escapeHtml(dt.formatoTrasmissione)}</dd></div>`);
+  }
+  if (dt.codiceDestinatario) {
+    trasmRows.push(`<div><dt>Cod. Destinatario</dt><dd class="mono">${escapeHtml(dt.codiceDestinatario)}</dd></div>`);
+  }
+  if (dt.pecDestinatario) {
+    trasmRows.push(`<div><dt>PEC Destinatario</dt><dd>${escapeHtml(dt.pecDestinatario)}</dd></div>`);
+  }
+  if (dt.telefonoTrasmittente) {
+    trasmRows.push(`<div><dt>Telefono</dt><dd>${escapeHtml(dt.telefonoTrasmittente)}</dd></div>`);
+  }
+  if (dt.emailTrasmittente) {
+    trasmRows.push(`<div><dt>Email</dt><dd>${escapeHtml(dt.emailTrasmittente)}</dd></div>`);
+  }
+
+  const trasmContent =
+    trasmRows.length > 0
+      ? `<dl class="kv-list">${trasmRows.join('')}</dl>`
+      : '<p class="muted" style="margin:0;">Dati non presenti</p>';
+
+  const ti = fattura.terzoIntermediario;
+  const emittenteLabel = fattura.soggettoEmittente
+    ? `${fattura.soggettoEmittente} (${SOGGETTO_EMITTENTE_LABELS[fattura.soggettoEmittente] || fattura.soggettoEmittente})`
+    : '';
+
+  let terzoContent = '<p class="muted" style="margin:0;">Dati non presenti</p>';
+  if (ti) {
+    const tiPiva = ti.idCodice ? `${ti.idPaese ?? ''}${ti.idCodice}` : '';
+    const tiName = ti.titolo ? `${ti.titolo} ${ti.denominazione}` : ti.denominazione;
+    terzoContent = `
+      <p class="party-name">${escapeHtml(tiName)}</p>
+      <dl class="kv-list">
+        ${tiPiva ? `<div><dt>Partita IVA</dt><dd class="mono">${escapeHtml(tiPiva)}</dd></div>` : ''}
+        ${ti.codiceFiscale ? `<div><dt>Codice Fiscale</dt><dd class="mono">${escapeHtml(ti.codiceFiscale)}</dd></div>` : ''}
+        ${ti.codEori ? `<div><dt>Cod. EORI</dt><dd class="mono">${escapeHtml(ti.codEori)}</dd></div>` : ''}
+        ${emittenteLabel ? `<div><dt>Soggetto Emittente</dt><dd>${escapeHtml(emittenteLabel)}</dd></div>` : ''}
+      </dl>
+    `;
+  } else if (emittenteLabel) {
+    terzoContent = `
+      <p class="muted" style="margin:0 0 8px;">Dati non presenti</p>
+      <dl class="kv-list">
+        <div><dt>Soggetto Emittente</dt><dd>${escapeHtml(emittenteLabel)}</dd></div>
+      </dl>
+    `;
+  }
+
+  return `
+    <section class="parties-grid bottom-parties">
+      <section class="party-box">
+        <h2>Trasmittente</h2>
+        ${trasmContent}
+      </section>
+      <section class="party-box">
+        <h2>Terzo Intermediario</h2>
+        ${terzoContent}
+      </section>
+    </section>
+  `;
+}
+
 /**
  * Genera un documento HTML5 autonomo, completo e pronto per stampa/archiviazione della FatturaPA.
  */
@@ -356,20 +429,6 @@ export function generateInvoiceHtml(fattura: ParsedFattura, sourceFileName: stri
       .join('');
     extraHeaderNotes.push(
       `<strong>Rappresentante Fiscale:</strong> ${escapeHtml(fattura.rappresentanteFiscale.denominazione)}${rfId ? ` (${escapeHtml(rfId)})` : ''}`
-    );
-  }
-  if (fattura.terzoIntermediario) {
-    const tiId = [fattura.terzoIntermediario.idPaese, fattura.terzoIntermediario.idCodice]
-      .filter(Boolean)
-      .join('');
-    extraHeaderNotes.push(
-      `<strong>Terzo Intermediario:</strong> ${escapeHtml(fattura.terzoIntermediario.denominazione)}${tiId ? ` (${escapeHtml(tiId)})` : ''}`
-    );
-  }
-  if (fattura.soggettoEmittente) {
-    const label = SOGGETTO_EMITTENTE_LABELS[fattura.soggettoEmittente] || fattura.soggettoEmittente;
-    extraHeaderNotes.push(
-      `<strong>Soggetto Emittente:</strong> ${escapeHtml(fattura.soggettoEmittente)} (${escapeHtml(label)})`
     );
   }
 
@@ -421,6 +480,10 @@ export function generateInvoiceHtml(fattura: ParsedFattura, sourceFileName: stri
       grid-template-columns: 1fr 1fr;
       gap: 20px;
       margin-bottom: 24px;
+    }
+    .parties-grid.bottom-parties {
+      margin-top: 24px;
+      margin-bottom: 0;
     }
     @media (max-width: 720px) {
       .parties-grid { grid-template-columns: 1fr; }
@@ -600,8 +663,10 @@ export function generateInvoiceHtml(fattura: ParsedFattura, sourceFileName: stri
 
     ${fattura.bodies.map((b, i) => renderBodyHtml(b, i, fattura.bodies.length)).join('')}
 
+    ${renderBottomTransmissionBoxes(fattura)}
+
     <footer class="doc-footer">
-      <span>Trasmittente: ${escapeHtml(trasmittente || '—')} · Progressivo: ${escapeHtml(fattura.datiTrasmissione.progressivoInvio || '—')} · Formato: ${escapeHtml(fattura.versione)}</span>
+      <span>Fatturalo v${escapeHtml(APP_VERSION)} — <span class="mono">${escapeHtml(sourceFileName)}</span> · Formato: ${escapeHtml(fattura.versione)}</span>
       <span style="font-style:italic;color:#004d00;">made by Ancucchi</span>
     </footer>
   </main>
@@ -758,7 +823,7 @@ export function generateReportHtml(fattura: ParsedFattura, sourceFileName: strin
     </table>
 
     <footer>
-      <span>Report generato localmente in browser · Nessun dato inviato a server esterni</span>
+      <span>Report Fatturalo v${escapeHtml(APP_VERSION)} · Generato localmente in browser · Nessun dato inviato a server esterni</span>
       <span style="font-style:italic;color:#004d00;">made by Ancucchi</span>
     </footer>
   </main>

@@ -423,7 +423,14 @@ function extractIndirizzo(sedeNode: XmlNode | undefined): Indirizzo | undefined 
 }
 
 function extractSimpleParty(node: XmlNode | undefined):
-  | { denominazione: string; idPaese?: string; idCodice?: string; codiceFiscale?: string }
+  | {
+      denominazione: string;
+      titolo?: string;
+      codEori?: string;
+      idPaese?: string;
+      idCodice?: string;
+      codiceFiscale?: string;
+    }
   | undefined {
   if (!node) return undefined;
   const datiAnag = findChild(node, 'DatiAnagrafici');
@@ -437,6 +444,8 @@ function extractSimpleParty(node: XmlNode | undefined):
 
   return {
     denominazione,
+    titolo: getText(anag, 'Titolo') || undefined,
+    codEori: getText(anag, 'CodEORI') || undefined,
     idPaese: getText(idFisc, 'IdPaese') || undefined,
     idCodice: getText(idFisc, 'IdCodice') || undefined,
     codiceFiscale: getText(datiAnag, 'CodiceFiscale') || undefined,
@@ -807,7 +816,7 @@ export function parseFatturaPA(input: string | Uint8Array): ParsedFattura {
     idPaese: getText(idTrasmNode, 'IdPaese') || undefined,
     idCodice: getText(idTrasmNode, 'IdCodice') || undefined,
     progressivoInvio: getText(datiTrasmNode, 'ProgressivoInvio') || undefined,
-    formatoTrasmissione: getText(datiTrasmNode, 'FormatoTrasmissione') || root.attributes.versione || undefined,
+    formatoTrasmissione: getText(datiTrasmNode, 'FormatoTrasmissione') || undefined,
     codiceDestinatario: getText(datiTrasmNode, 'CodiceDestinatario') || undefined,
     pecDestinatario: getText(datiTrasmNode, 'PECDestinatario') || undefined,
     telefonoTrasmittente: getText(contattiTrasmNode, 'Telefono') || undefined,

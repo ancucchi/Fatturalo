@@ -223,12 +223,16 @@ export interface ParsedFattura {
   cessionario: SoggettoFiscale;
   rappresentanteFiscale?: {
     denominazione: string;
+    titolo?: string;
+    codEori?: string;
     idPaese?: string;
     idCodice?: string;
     codiceFiscale?: string;
   };
   terzoIntermediario?: {
     denominazione: string;
+    titolo?: string;
+    codEori?: string;
     idPaese?: string;
     idCodice?: string;
     codiceFiscale?: string;
